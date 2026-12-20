@@ -1,0 +1,136 @@
+use crate::{adapter::Profile, trust};
+use anyhow::{Context, Result, ensure};
+use std::os::windows::ffi::OsStrExt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::ptr::null_mut;
+use windows_sys::Win32::Storage::FileSystem::{
+    GetFileVersionInfoSizeW, GetFileVersionInfoW, VS_FIXEDFILEINFO, VerQueryValueW,
+};
+use windows_sys::Win32::UI::Shell::{CSIDL_PROGRAM_FILES, SHGetFolderPathW};
+
+pub fn program_files() -> Result<PathBuf> {
+    shell_folder(CSIDL_PROGRAM_FILES)
+}
+
+pub fn shell_folder(folder: u32) -> Result<PathBuf> {
+    let mut path = [0u16; 260];
+    let status =
+        unsafe { SHGetFolderPathW(null_mut(), folder as i32, null_mut(), 0, path.as_mut_ptr()) };
+    ensure!(status == 0, "无法定位系统目录 {folder} 0x{status:08X}");
+    let length = path
+        .iter()
+        .position(|unit| *unit == 0)
+        .context("系统路径无效")?;
+    Ok(PathBuf::from(String::from_utf16(&path[..length])?))
+}
+
+pub fn managed(profile: Profile) -> Result<PathBuf> {
+    Ok(program_files()?
+        .join(r"HyperFluent\Runtime")
+        .join(profile.version))
+}
+
+pub fn verify(profile: Profile, root: &Path) -> Result<()> {
+    let client = root.join("XiaomiPCManager.exe");
+    let _verified = trust::open_verified(&client)?;
+    let version = file_version(&client)?;
+    ensure!(version == profile.version, "不支持此客户端版本 {version}");
+    for name in [
+        "XiaomiPCManager.dll",
+        "XiaomiHost.exe",
+        "xpmcli.exe",
+        r"MiSmartShare\MiSmartShareHost.exe",
+        r"MiSmartShare\MiDropTransfer.dll",
+    ] {
+        trust::open_verified(&root.join(name))
+            .with_context(|| format!("运行时文件检查失败 {name}"))?;
+        if name.ends_with(".exe") {
+            ensure!(
+                file_version(&root.join(name))? == profile.version,
+                "运行时组件版本不匹配 {name}"
+            );
+        }
+    }
+    Ok(())
+}
+
+pub fn clients(profile: Profile, action: &str) -> Result<String> {
+    ensure!(
+        matches!(action, "status" | "register" | "remove"),
+        "未知安装登记操作"
+    );
+    let root = managed(profile)?;
+    let system = crate::stage::system_directory()?;
+    let mut files = Vec::new();
+    if action == "register" {
+        verify(profile, &root)?;
+        let service = root.join(r"MiService\MiService.exe");
+        files.push(trust::open_verified(&service)?);
+        ensure!(
+            file_version(&service)? == profile.service,
+            "账号服务版本不匹配"
+        );
+        files.push(trust::open_verified(
+            &root.join(r"MiService\MiServicePrivacy.exe"),
+        )?);
+    }
+    let output = Command::new(system.join(r"WindowsPowerShell\v1.0\powershell.exe"))
+        .current_dir(&system)
+        .env(
+            "PSModulePath",
+            system.join(r"WindowsPowerShell\v1.0\Modules"),
+        )
+        .env("HF_RUNTIME_VERSION", profile.version)
+        .env("HF_ACCOUNT_VERSION", profile.service)
+        .env("HF_MANAGED_ROOT", root)
+        .env("HF_CLIENT_ACTION", action)
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            include_str!("clients.ps1"),
+        ])
+        .output()
+        .context("无法启动 Windows PowerShell")?;
+    ensure!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    Ok(String::from_utf8(output.stdout)?.trim().to_owned())
+}
+
+fn file_version(path: &Path) -> Result<String> {
+    let wide: Vec<_> = path.as_os_str().encode_wide().chain([0]).collect();
+    let size = unsafe { GetFileVersionInfoSizeW(wide.as_ptr(), null_mut()) };
+    ensure!(size > 0, "无法读取客户端版本信息");
+    let mut bytes = vec![0u8; size as usize];
+    let mut value = null_mut();
+    let mut length = 0;
+    unsafe {
+        ensure!(
+            GetFileVersionInfoW(wide.as_ptr(), 0, size, bytes.as_mut_ptr().cast()) != 0,
+            "读取版本资源失败"
+        );
+        ensure!(
+            VerQueryValueW(
+                bytes.as_ptr().cast(),
+                windows_sys::w!("\\"),
+                &mut value,
+                &mut length
+            ) != 0
+                && length as usize >= size_of::<VS_FIXEDFILEINFO>(),
+            "版本资源无效"
+        );
+        let info = value.cast::<VS_FIXEDFILEINFO>().read_unaligned();
+        let (high, low) = (info.dwFileVersionMS, info.dwFileVersionLS);
+        Ok(format!(
+            "{}.{}.{}.{}",
+            high >> 16,
+            high & 65535,
+            low >> 16,
+            low & 65535
+        ))
+    }
+}

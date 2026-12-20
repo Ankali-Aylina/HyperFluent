@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" fill="none">
+  <defs>
+    <linearGradient id="sheet" x2=".32" y2="1"><stop stop-color="#CBEBFF"/><stop offset="1" stop-color="#72AFE9"/></linearGradient>
+    <linearGradient id="lens" x2=".32" y2="1"><stop stop-color="#DFF6FF"/><stop offset="1" stop-color="#A6DCEA"/></linearGradient>
+    <linearGradient id="rim" x2=".32" y2="1"><stop stop-color="#637EAC"/><stop offset="1" stop-color="#364F80"/></linearGradient>
+    <linearGradient id="grip" x2=".32" y2="1"><stop stop-color="#B69DEA"/><stop offset="1" stop-color="#755BC8"/></linearGradient>
+  </defs>
+  <path d="M5 9Q5 3 11 3H25L36 14V37Q36 43 30 43H11Q5 43 5 37Z" fill="url(#sheet)"/>
+  <path d="M24 3V10Q24 15 29 15H36Z" fill="#F5FFFF"/>
+  <path d="M12 14H18M12 21H16M12 28H14" stroke="#2371C8" stroke-width="3" stroke-linecap="round"/>
+  <path d="M36 35L43 42" stroke="url(#grip)" stroke-width="7" stroke-linecap="round"/>
+  <circle cx="29" cy="28" r="10" fill="url(#lens)" stroke="url(#rim)" stroke-width="4.5"/>
+  <path d="M25 28Q25 24 29 24" stroke="white" stroke-width="2.5" stroke-linecap="round"/>
+</svg>

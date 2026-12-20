@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Version>0.1.0</Version>
+    <CargoProfile Condition="'$(Configuration)' == 'Release'">release</CargoProfile>
+    <CargoProfile Condition="'$(Configuration)' == 'Debug'">debug</CargoProfile>
+    <CargoFlags Condition="'$(Configuration)' == 'Release'">--release</CargoFlags>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\target\$(CargoProfile)\hyperfluent-core.exe"
+          Link="hyperfluent-core.exe" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="BuildCore" BeforeTargets="PrepareForBuild">
+    <Exec WorkingDirectory=".." Command="cargo build --locked $(CargoFlags)" />
+  </Target>
+</Project>

@@ -1,0 +1,458 @@
+use crate::{
+    adapter::{Component, Profile},
+    installer::{Archive, Installer},
+};
+use anyhow::{Context, Result, ensure};
+use std::fs::{self, File};
+use std::io::{Read, Seek, SeekFrom};
+use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
+use windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW;
+
+pub fn system_directory() -> Result<PathBuf> {
+    let mut directory = [0u16; 260];
+    let length = unsafe { GetSystemDirectoryW(directory.as_mut_ptr(), directory.len() as u32) };
+    ensure!(
+        length > 0 && length < directory.len() as u32,
+        "无法定位 System32"
+    );
+    Ok(PathBuf::from(String::from_utf16(
+        &directory[..length as usize],
+    )?))
+}
+
+pub(crate) fn unpack(
+    input: &mut File,
+    archive: &Archive,
+    packed: &Path,
+    destination: &Path,
+    members: &[String],
+) -> Result<()> {
+    let tar = system_directory()?.join("tar.exe");
+    fs::create_dir_all(destination)?;
+    input.seek(SeekFrom::Start(archive.offset))?;
+    let copied = std::io::copy(
+        &mut input.take(archive.size),
+        &mut File::create_new(packed)?,
+    )?;
+    ensure!(copied == archive.size, "归档截断");
+    let status = Command::new(tar)
+        .arg("-xf")
+        .arg(packed)
+        .arg("-C")
+        .arg(destination)
+        .args(members)
+        .status()
+        .context("无法启动 Windows tar.exe")?;
+    fs::remove_file(packed)?;
+    ensure!(status.success(), "{} 解包失败 {status}", packed.display());
+    Ok(())
+}
+
+pub fn deploy_account(
+    profile: Profile,
+    input: &mut File,
+    installer: &Installer,
+    root: &Path,
+) -> Result<()> {
+    ensure!(
+        installer.manifest.product_version == profile.version,
+        "不支持此管家版本"
+    );
+    crate::runtime::verify(profile, root)?;
+    let target = root.join("MiService");
+    ensure!(!target.try_exists()?, "账号服务目录已存在");
+    let staging = root.join(format!(".account-{}", std::process::id()));
+    fs::create_dir(&staging)?;
+    let result = (|| -> Result<()> {
+        unpack(
+            input,
+            installer
+                .archives
+                .get("dependences")
+                .context("原包缺少 dependences 归档")?,
+            &staging.join("dep.7z"),
+            &staging,
+            &["MiService2_Setup.exe".to_owned()],
+        )?;
+        let (mut setup, _) = crate::trust::open_verified(&staging.join("MiService2_Setup.exe"))?;
+        let package = crate::installer::parse_service(profile.service, &mut setup)?;
+        let files = staging.join("files");
+        for name in ["main", "vc2015"] {
+            crate::progress::detail(match name {
+                "main" => "解压小米账号服务 MiService",
+                _ => "解压账号服务的 VC++ 运行库",
+            });
+            let archive = package.archives.get(name).context("账号服务缺少必要归档")?;
+            unpack(
+                &mut setup,
+                archive,
+                &staging.join("service.7z"),
+                &files,
+                &[],
+            )?;
+        }
+        for member in [
+            "MiService.exe",
+            "MiAccountBroker.exe",
+            "MiAccount.dll",
+            "Account.dll",
+        ] {
+            crate::trust::open_verified(&files.join(member))
+                .with_context(|| format!("账号组件验证失败 {member}"))?;
+        }
+        fs::rename(files, target)?;
+        Ok(())
+    })();
+    fs::remove_dir_all(&staging)?;
+    result
+}
+
+pub fn deploy(
+    profile: Profile,
+    input: &mut File,
+    installer: &Installer,
+    root: &Path,
+) -> Result<()> {
+    ensure!(
+        installer.manifest.product_version == profile.version,
+        "此运行时版本仅支持清单查看"
+    );
+    ensure!(!root.try_exists()?, "目标版本已经存在，保留原有文件");
+    let parent = root.parent().context("运行时目录无效")?;
+    fs::create_dir_all(parent).context("写入 Program Files 需要管理员权限")?;
+    let pending = parent.join(format!(".installing-{}", std::process::id()));
+    fs::create_dir(&pending)?;
+    let result = (|| -> Result<()> {
+        for (name, directory) in [("main", ""), ("shellExt", "MiSmartShare")] {
+            crate::progress::detail(match name {
+                "main" => "解压小米管家和互联宿主",
+                _ => "解压小米互传右键扩展",
+            });
+            let packed = pending.join(format!("{name}.7z"));
+            unpack(
+                input,
+                &installer.archives[name],
+                &packed,
+                &pending.join(directory),
+                &[],
+            )?;
+            let package = installer
+                .manifest
+                .packages
+                .iter()
+                .find(|item| item.name == name)
+                .context("原包缺少必要组件")?;
+            for member in &package.files {
+                ensure!(
+                    pending.join(directory).join(member).is_file(),
+                    "解包缺少 {member}"
+                );
+            }
+        }
+        crate::progress::detail("验证解压后的核心组件签名和版本");
+        crate::runtime::verify(profile, &pending)?;
+        fs::rename(&pending, root).context("无法启用新运行时")?;
+        Ok(())
+    })();
+    if result.is_err() {
+        fs::remove_dir_all(&pending)
+            .with_context(|| format!("无法清理未完成的部署 {}", pending.display()))?;
+    }
+    result
+}
+
+fn compare_directory(
+    root: &Path,
+    reference: &Path,
+    relative: &Path,
+    matched: &mut Vec<PathBuf>,
+    kept: &mut Vec<PathBuf>,
+    folders: &mut Vec<PathBuf>,
+) -> Result<()> {
+    for entry in fs::read_dir(root.join(relative))? {
+        let entry = entry?;
+        let path = relative.join(entry.file_name());
+        let metadata = entry.metadata()?;
+        ensure!(
+            metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT == 0,
+            "目录中有重解析点 {}",
+            path.display()
+        );
+        if metadata.is_dir() {
+            compare_directory(root, reference, &path, matched, kept, folders)?;
+            if reference.join(&path).is_dir() {
+                folders.push(path);
+            }
+        } else if reference.join(&path).is_file()
+            && same_file(&entry.path(), &reference.join(&path))?
+        {
+            matched.push(path);
+        } else {
+            kept.push(path);
+        }
+    }
+    Ok(())
+}
+
+fn generated_data(path: &Path) -> bool {
+    if matches!(
+        path.to_str(),
+        Some(
+            r"MiService\login_report.ini" | r"MiService\SSO_SDK.ini" | r"MiSmartShare\storage.lyra"
+        )
+    ) {
+        return true;
+    }
+    if path.parent() != Some(Path::new(r"MiService\Icon"))
+        || path.extension().is_none_or(|ext| ext != "jpg")
+    {
+        return false;
+    }
+    path.file_stem()
+        .and_then(|stem| stem.to_str())
+        .is_some_and(|stem| {
+            stem.len() == 36
+                && stem.bytes().enumerate().all(|(index, byte)| {
+                    if matches!(index, 8 | 13 | 18 | 23) {
+                        byte == b'-'
+                    } else {
+                        byte.is_ascii_hexdigit()
+                    }
+                })
+        })
+}
+
+fn same_file(current: &Path, original: &Path) -> Result<bool> {
+    let mut installed = File::options().read(true).share_mode(1).open(current)?;
+    let mut source = File::open(original)?;
+    if installed.metadata()?.len() != source.metadata()?.len() {
+        return Ok(false);
+    }
+    let mut left = [0u8; 65536];
+    let mut right = [0u8; 65536];
+    loop {
+        let count = installed.read(&mut left)?;
+        if count == 0 {
+            return Ok(true);
+        }
+        source.read_exact(&mut right[..count])?;
+        if left[..count] != right[..count] {
+            return Ok(false);
+        }
+    }
+}
+
+pub(crate) fn move_on_restart(path: &Path, destination: Option<&Path>) -> Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::{MOVEFILE_DELAY_UNTIL_REBOOT, MoveFileExW};
+    let wide = |file: &Path| {
+        file.as_os_str()
+            .encode_wide()
+            .chain([0])
+            .collect::<Vec<_>>()
+    };
+    let name = wide(path);
+    let target = destination.map(wide);
+    let next = target
+        .as_ref()
+        .map_or(std::ptr::null(), |dest| dest.as_ptr());
+    if unsafe { MoveFileExW(name.as_ptr(), next, MOVEFILE_DELAY_UNTIL_REBOOT) } == 0 {
+        return Err(std::io::Error::last_os_error()).with_context(|| path.display().to_string());
+    }
+    Ok(())
+}
+
+pub fn uninstall(
+    profile: Profile,
+    input: &mut File,
+    installer: &Installer,
+    action: &str,
+) -> Result<bool> {
+    let apply = action != "uninstall-preview";
+    let full = action == "uninstall-full";
+    crate::progress::next("验证托管运行时路径、版本和签名");
+    let mut pending = false;
+    let root = crate::runtime::managed(profile)?;
+    ensure!(
+        fs::canonicalize(&root)?
+            == fs::canonicalize(crate::runtime::program_files()?)?
+                .join(r"HyperFluent\Runtime")
+                .join(profile.version),
+        "运行时目录已重定向"
+    );
+    crate::runtime::verify(profile, &root)?;
+    if apply && !full {
+        crate::services::require_detached(&root)?;
+    }
+    if full {
+        crate::progress::next("核对账号服务归属并检查局域网配置还原");
+        let account = crate::services::owns_account(&root)?
+            && crate::runtime::clients(profile, "status")? == "registered";
+        pending = crate::services::remove_owned(profile, &root)?;
+        crate::progress::next("移除托管直连规则");
+        crate::direct::run(profile, "remove")?;
+        crate::progress::next("清理本次部署生成的小米服务日志");
+        pending |= crate::logs::remove(root.metadata()?.created()?, account)?;
+    }
+    if apply {
+        for group in ["camera-drivers", "cast-drivers", "pad-drivers"] {
+            crate::progress::next(&format!(
+                "核对并卸载驱动 · {}",
+                crate::progress::driver(group)
+            ));
+            let mut state = crate::drivers::run(profile, group, "status", None)?;
+            if full && matches!(state.as_str(), "installed" | "partial") {
+                state = crate::drivers::run(profile, group, "remove", None)
+                    .with_context(|| format!("移除驱动失败：{group}"))?;
+            }
+            pending |= full && state == "pending";
+            ensure!(
+                matches!(state.as_str(), "missing" | "external" | "pending"),
+                "请先检查并移除托管互联驱动：{group}"
+            );
+        }
+        crate::progress::next("确认直连规则已移除");
+        ensure!(
+            crate::direct::run(profile, "status")? == "missing",
+            "请先移除直连规则"
+        );
+    }
+    let parent = if apply {
+        root.parent().unwrap().to_owned()
+    } else {
+        std::env::temp_dir()
+    };
+    let staging = parent.join(format!(".hyperfluent-check-{}", std::process::id()));
+    fs::create_dir(&staging)?;
+    let reference = staging.join("original");
+    crate::progress::next("从原始安装包提取文件用于比对");
+    let mut matched = Vec::new();
+    let mut kept = Vec::new();
+    let mut folders = Vec::new();
+    let result = deploy(profile, input, installer, &reference).and_then(|()| {
+        if root.join("MiService").is_dir() {
+            deploy_account(profile, input, installer, &reference)?;
+        }
+        crate::progress::next("逐项比对运行时文件，保留用户修改");
+        compare_directory(
+            &root,
+            &reference,
+            Path::new(""),
+            &mut matched,
+            &mut kept,
+            &mut folders,
+        )
+    });
+    if full && result.is_ok() {
+        kept.retain(|path| {
+            if generated_data(path) && !reference.join(path).exists() {
+                matched.push(path.clone());
+                false
+            } else {
+                true
+            }
+        });
+        let icons = PathBuf::from(r"MiService\Icon");
+        if root.join(&icons).is_dir() && !folders.contains(&icons) {
+            folders.insert(0, icons);
+        }
+    }
+    fs::remove_dir_all(&staging)?;
+    result?;
+    let retained = parent.join(format!("{}-保留-{}", profile.version, std::process::id()));
+    if apply {
+        ensure!(!retained.try_exists()?, "保留目录已存在");
+        crate::progress::next("注销小米账号客户端登记");
+        crate::runtime::clients(profile, "remove")?;
+        let working = match fs::rename(&root, &retained) {
+            Ok(()) => &retained,
+            Err(error) if full && error.raw_os_error() == Some(32) => {
+                move_on_restart(&root, Some(&retained))?;
+                pending = true;
+                &root
+            }
+            Err(error) => return Err(error).context("无法卸载，请先退出运行时"),
+        };
+        let mut deferred = std::collections::HashSet::new();
+        crate::progress::next(&format!(
+            "清理 {} 个已核对的文件，安排重启后删除占用项",
+            matched.len()
+        ));
+        for path in &matched {
+            let file = working.join(path);
+            if let Err(error) = fs::remove_file(&file) {
+                if !full || !matches!(error.raw_os_error(), Some(5 | 32)) {
+                    return Err(error).with_context(|| {
+                        format!("未完成清理，剩余文件位于 {}", working.display())
+                    });
+                }
+                move_on_restart(&retained.join(path), None)?;
+                deferred.insert(file);
+                pending = true;
+            }
+        }
+        for path in folders.iter().map(Some).chain([None]) {
+            let folder = path.map_or_else(|| working.clone(), |part| working.join(part));
+            if fs::read_dir(&folder)?.next().is_none() && folder != root {
+                fs::remove_dir(folder)?;
+            } else if full
+                && fs::read_dir(&folder)?
+                    .all(|entry| entry.is_ok_and(|item| deferred.contains(&item.path())))
+            {
+                let target = path.map_or_else(|| retained.clone(), |part| retained.join(part));
+                move_on_restart(&target, None)?;
+                deferred.insert(folder);
+            }
+        }
+    }
+    println!(
+        "{}",
+        serde_json::json!({"applied": apply, "matched":matched.len(), "preserved":kept,"retained":apply.then_some(retained)})
+    );
+    Ok(pending)
+}
+
+pub fn extract(
+    input: &mut File,
+    installer: &Installer,
+    components: &[Component],
+    ids: &[String],
+    output: &Path,
+) -> Result<()> {
+    ensure!(!components.is_empty(), "此运行时版本仅支持清单查看");
+    ensure!(!ids.is_empty(), "请指定组件");
+    let mut selected = Vec::new();
+    for id in ids {
+        let component = components
+            .iter()
+            .find(|item| item.id == id)
+            .with_context(|| format!("未知组件 {id}"))?;
+        selected.push(component);
+    }
+    fs::create_dir(output).with_context(|| format!("需要全新的输出目录 {}", output.display()))?;
+    for (name, archive) in &installer.archives {
+        let group: Vec<_> = selected
+            .iter()
+            .filter(|item| item.archive == name)
+            .collect();
+        if group.is_empty() {
+            continue;
+        }
+        let destination = output.join(group[0].directory);
+        let packed = output.join(format!("{name}.7z"));
+        let members: Vec<_> = group
+            .iter()
+            .map(|item| item.member.replace('\\', "/"))
+            .collect();
+        unpack(input, archive, &packed, &destination, &members)?;
+        for item in group {
+            let path = output.join(&item.path);
+            crate::trust::open_verified(&path)
+                .with_context(|| format!("提取文件验证失败 {}", path.display()))?;
+        }
+    }
+    Ok(())
+}

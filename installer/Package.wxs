@@ -1,0 +1,51 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package Name="HyperFluent" Manufacturer="HyperFluent" Version="$(var.AppVersion)"
+           Language="2052" Codepage="936" Scope="perMachine" UpgradeCode="085C9B66-EB56-48F8-9FE9-097F3A6868E4">
+    <MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="已安装更高版本的 HyperFluent。" />
+    <MediaTemplate EmbedCab="yes" />
+    <Icon Id="HyperFluent.ico" SourceFile="$(var.PublishDir)\Assets\HyperFluent.ico" />
+    <Property Id="ARPPRODUCTICON" Value="HyperFluent.ico" />
+    <Property Id="REBOOT" Value="ReallySuppress" />
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="HyperFluentRoot" Name="HyperFluent">
+        <Directory Id="INSTALLFOLDER" Name="App" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+    <Feature Id="Desktop" Title="HyperFluent">
+      <Component Id="MiDropMetadata" Directory="INSTALLFOLDER" Subdirectory="MiDropExt\microsoft.system.package.metadata" Guid="bbeb098d-1336-46b6-87c6-4b74c58751ac">
+        <CreateFolder />
+      </Component>
+      <Component Directory="INSTALLFOLDER">
+        <File Id="DesktopExe" Source="$(var.PublishDir)\HyperFluent.Desktop.exe" KeyPath="yes">
+          <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="HyperFluent" Advertise="yes"
+                    WorkingDirectory="INSTALLFOLDER" Icon="HyperFluent.ico" IconIndex="0">
+            <ShortcutProperty Key="System.AppUserModel.ID" Value="HyperFluent.Desktop" />
+          </Shortcut>
+        </File>
+      </Component>
+      <Files Directory="INSTALLFOLDER" Include="$(var.PublishDir)\**">
+        <Exclude Files="$(var.PublishDir)\HyperFluent.Desktop.exe" />
+      </Files>
+    </Feature>
+    <ui:WixUI Id="WixUI_Minimal" />
+    <WixVariable Id="WixUILicenseRtf" Value="obj\License.rtf" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="启动 HyperFluent" />
+    <Property Id="WixShellExecTarget" Value="[#DesktopExe]" />
+    <CustomAction Id="OpenDesktop" BinaryRef="Wix4UtilCA_X64" DllEntry="WixShellExec" Impersonate="yes" />
+    <Binary Id="UninstallBridge" SourceFile="..\target\release\hyperfluent_uninstall.dll" />
+    <CustomAction Id="CompleteUninstall" BinaryRef="UninstallBridge" DllEntry="CompleteUninstall"
+                  Execute="immediate" Impersonate="yes" Return="check" />
+    <CustomAction Id="PrepareInstall" BinaryRef="UninstallBridge" DllEntry="PrepareInstall"
+                  Execute="immediate" Impersonate="yes" Return="check" />
+    <InstallExecuteSequence>
+      <Custom Action="PrepareInstall" Before="InstallValidate" Condition="NOT REMOVE" />
+      <Custom Action="CompleteUninstall" Before="InstallValidate"
+              Condition='Installed AND &amp;Desktop=2 AND NOT UPGRADINGPRODUCTCODE' />
+    </InstallExecuteSequence>
+    <UI>
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="OpenDesktop" Order="1"
+               Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
+    </UI>
+  </Package>
+</Wix>

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" fill="none">
+  <defs>
+    <linearGradient id="folder" x2=".32" y2="1"><stop stop-color="#F7C571"/><stop offset="1" stop-color="#E18338"/></linearGradient>
+    <linearGradient id="paper" x2=".32" y2="1"><stop stop-color="#FFFEF5"/><stop offset="1" stop-color="#F8EDD4"/></linearGradient>
+    <linearGradient id="lip" x2=".32" y2="1"><stop stop-color="#FBD784"/><stop offset="1" stop-color="#EDA33F"/></linearGradient>
+    <linearGradient id="arrow" x2=".32" y2="1"><stop stop-color="#83C7EF"/><stop offset="1" stop-color="#427ED2"/></linearGradient>
+  </defs>
+  <path d="M2 12Q2 7 7 7H17L23 13H41Q46 13 46 18V38H2Z" fill="url(#folder)"/>
+  <rect x="6" y="17" width="36" height="20" rx="3" fill="url(#paper)"/>
+  <path d="M1 26Q1 22 5 22H16Q18 22 21 25L24 28H46L45 38Q45 43 39 43H8Q2 43 2 38Z" fill="url(#lip)"/>
+  <path d="M25 16H30V6Q30 3 33 3H36Q39 3 39 6V16H44Q48 16 45 19L36 28Q34.5 29.5 33 28L24 19Q21 16 25 16Z" fill="url(#arrow)"/>
+</svg>

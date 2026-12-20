@@ -1,0 +1,14 @@
+/.local/
+/.codex-attachments/
+/target/
+/midrop/target/
+**/bin/
+**/obj/
+/.vs/
+/release/
+/AGENTS.md
+/docs/verification-*.md
+/docs/msi-*.md
+/docs/status.md
+/docs/xpmcli.md
+/docs/launch.md

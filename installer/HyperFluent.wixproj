@@ -1,0 +1,15 @@
+<Project Sdk="WixToolset.Sdk/5.0.2">
+  <PropertyGroup>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <Cultures>zh-CN</Cultures>
+    <OutputName>HyperFluent-$(AppVersion)-win-x64</OutputName>
+    <DefineConstants>AppVersion=$(AppVersion);PublishDir=$(AppFolder)</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="WixToolset.UI.wixext" Version="5.0.2" />
+    <PackageReference Include="WixToolset.Util.wixext" Version="5.0.2" />
+  </ItemGroup>
+  <Target Name="NormalizeWinUILanguages" BeforeTargets="WindowsInstallerValidation" Condition="'$(_WixBuildExitCode)' == '0'">
+    <Exec Command="pwsh -NoProfile -File &quot;$(MSBuildProjectDirectory)\WinUILanguages.ps1&quot; &quot;$(IntermediateOutputPath)$(TargetFileName)&quot;" />
+  </Target>
+</Project>

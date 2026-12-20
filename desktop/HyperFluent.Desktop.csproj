@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <PlatformTarget>x64</PlatformTarget>
+    <UseWinUI>true</UseWinUI>
+    <WinUISDKReferences>false</WinUISDKReferences>
+    <WindowsPackageType>None</WindowsPackageType>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\HyperFluent.ico</ApplicationIcon>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Version>0.6.0</Version>
+    <PublishTrimmed>false</PublishTrimmed>
+    <CargoProfile>debug</CargoProfile>
+    <CargoProfile Condition="'$(Configuration)' == 'Release'">release</CargoProfile>
+    <CargoFlags Condition="'$(Configuration)' == 'Release'">--release</CargoFlags>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="Assets\HyperFluent.ico;Assets\HyperFluent.png;Assets\Clipboard.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\Icons\*.svg;Assets\Icons\Fluent-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="../plugins/ThinkBook/HyperFluent.ThinkBook.csproj" />
+    <PackageReference Include="System.Management" Version="10.0.13" />
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.3" />
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
+    <PackageReference Include="ApacheThrift" Version="0.24.0" />
+    <PackageReference Include="System.Net.Http.WinHttpHandler" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
+    <None Include="..\target\$(CargoProfile)\hyperfluent-core.exe" Link="hyperfluent-core.exe" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="BuildCore" BeforeTargets="PrepareForBuild">
+    <Exec WorkingDirectory=".." Command="cargo build --locked $(CargoFlags)" />
+  </Target>
+  <Target Name="PublishWinUIResources" AfterTargets="Publish">
+    <Copy SourceFiles="$(TargetDir)App.xbf;$(TargetDir)MainWindow.xbf;$(TargetDir)$(AssemblyName).pri"
+          DestinationFolder="$(PublishDir)" />
+  </Target>
+</Project>

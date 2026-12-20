@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" fill="none">
+  <defs>
+    <linearGradient id="call" x2=".32" y2="1"><stop stop-color="#82D3AC"/><stop offset="1" stop-color="#28966D"/></linearGradient>
+    <linearGradient id="speaker" x2=".32" y2="1"><stop stop-color="#5EC69D"/><stop offset="1" stop-color="#218F75"/></linearGradient>
+    <linearGradient id="wave" x2=".32" y2="1"><stop stop-color="#83C7EF"/><stop offset="1" stop-color="#427ED2"/></linearGradient>
+  </defs>
+  <path d="M4 9Q5 5 12 3Q16 2 18 7L21 15Q22 18 17 22Q19 28 26 31Q30 26 33 27L41 30Q46 32 45 36Q43 43 39 44C23 49-1 24 4 9Z" fill="url(#call)"/>
+  <path d="M4 9Q5 5 12 3Q16 2 18 7L21 15Q22 18 17 22Q10 19 4 9Z" fill="url(#speaker)"/>
+  <path d="M27 5Q41 7 43 21M26 14Q33 15 34 22" stroke="url(#wave)" stroke-width="4.5" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,407 @@
+<Window
+    x:Class="HyperFluent.Desktop.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="HyperFluent">
+    <Window.SystemBackdrop><MicaBackdrop /></Window.SystemBackdrop>
+    <Grid x:Name="Root" RowDefinitions="44,*" KeyboardAcceleratorPlacementMode="Hidden">
+        <Grid.KeyboardAccelerators>
+            <KeyboardAccelerator Key="V" Modifiers="Control" Invoked="PasteShortcut"/>
+        </Grid.KeyboardAccelerators>
+        <Grid.Resources>
+            <Style x:Key="Panel" TargetType="Grid">
+                <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
+                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="CornerRadius" Value="8"/>
+                <Setter Property="Padding" Value="20,16"/>
+                <Setter Property="ColumnSpacing" Value="16"/>
+            </Style>
+            <Style x:Key="Detail" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
+                <Setter Property="TextWrapping" Value="Wrap"/>
+            </Style>
+            <Style x:Key="Section" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+                <Setter Property="Margin" Value="0,14,0,3"/>
+            </Style>
+        </Grid.Resources>
+        <Grid x:Name="DragBar" Background="Transparent">
+            <StackPanel Orientation="Horizontal" Spacing="12" Margin="16,0">
+                <Image Source="ms-appx:///Assets/HyperFluent.png" Width="22" Height="22"/>
+                <TextBlock Text="HyperFluent" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}"/>
+            </StackPanel>
+        </Grid>
+        <NavigationView x:Name="Nav" Grid.Row="1" IsBackButtonVisible="Collapsed"
+                        IsTitleBarAutoPaddingEnabled="False" OpenPaneLength="240" ExpandedModeThresholdWidth="950"
+                        SelectionChanged="Navigate">
+            <NavigationView.MenuItems>
+                <NavigationViewItem x:Name="HomeNav" Content="首页" Tag="home"><NavigationViewItem.Icon><ImageIcon Source="ms-appx:///Assets/Icons/home.svg"/></NavigationViewItem.Icon></NavigationViewItem>
+                <NavigationViewItem x:Name="ComputerNav" Content="我的电脑" Tag="computer">
+                    <NavigationViewItem.Icon><ImageIcon Source="ms-appx:///Assets/Icons/laptop.svg"/></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem x:Name="DevicesNav" Content="我的设备" Tag="devices">
+                    <NavigationViewItem.Icon><ImageIcon Source="ms-appx:///Assets/Icons/devices.svg"/></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem x:Name="FeaturesNav" Content="工具" Tag="tools" IsExpanded="True">
+                    <NavigationViewItem.Icon><ImageIcon Source="ms-appx:///Assets/Icons/tools.svg"/></NavigationViewItem.Icon>
+                    <NavigationViewItem.MenuItems>
+                        <NavigationViewItem x:Name="ConnectionNav" Content="设备互联" Tag="connection">
+                            <NavigationViewItem.Icon><ImageIcon Source="ms-appx:///Assets/Icons/connection.svg"/></NavigationViewItem.Icon>
+                        </NavigationViewItem>
+                        <NavigationViewItem x:Name="ShareNav" Content="小米互传" Tag="share">
+                            <NavigationViewItem.Icon><ImageIcon Source="ms-appx:///Assets/Icons/share.svg"/></NavigationViewItem.Icon>
+                        </NavigationViewItem>
+                        <NavigationViewItem x:Name="DesktopNav" Content="妙享桌面" Tag="smartDesktop">
+                            <NavigationViewItem.Icon><ImageIcon Source="ms-appx:///Assets/Icons/smartDesktop.svg"/></NavigationViewItem.Icon>
+                        </NavigationViewItem>
+                        <NavigationViewItem x:Name="MirrorNav" Content="屏幕镜像" Tag="padMirrorClone">
+                            <NavigationViewItem.Icon><ImageIcon Source="ms-appx:///Assets/Icons/padMirrorClone.svg"/></NavigationViewItem.Icon>
+                        </NavigationViewItem>
+                        <NavigationViewItem x:Name="ExtendNav" Content="屏幕扩展" Tag="padMirrorExtend">
+                            <NavigationViewItem.Icon><ImageIcon Source="ms-appx:///Assets/Icons/padMirrorExtend.svg"/></NavigationViewItem.Icon>
+                        </NavigationViewItem>
+                        <NavigationViewItem x:Name="MouseNav" Content="键鼠共享" Tag="padShare">
+                            <NavigationViewItem.Icon><ImageIcon Source="ms-appx:///Assets/Icons/padShare.svg"/></NavigationViewItem.Icon>
+                        </NavigationViewItem>
+                        <NavigationViewItem x:Name="ClipboardNav" Content="跨设备剪贴板" Tag="clipboardSync"><NavigationViewItem.Icon><ImageIcon Source="ms-appx:///Assets/Icons/clipboardSync.svg"/></NavigationViewItem.Icon></NavigationViewItem>
+                        <NavigationViewItem x:Name="CameraNav" Content="摄像头协同" Tag="cameraCooperation"><NavigationViewItem.Icon><ImageIcon Source="ms-appx:///Assets/Icons/camera.svg"/></NavigationViewItem.Icon></NavigationViewItem>
+                    </NavigationViewItem.MenuItems>
+                </NavigationViewItem>
+                <NavigationViewItem x:Name="HardwareNav" Content="性能与硬件" Tag="hardware">
+                    <NavigationViewItem.Icon><ImageIcon Source="ms-appx:///Assets/Icons/hardware.svg"/></NavigationViewItem.Icon>
+                </NavigationViewItem>
+            </NavigationView.MenuItems>
+            <NavigationView.FooterMenuItems>
+                <NavigationViewItem x:Name="RuntimeNav" Content="组件" Tag="runtime">
+                    <NavigationViewItem.Icon><ImageIcon Source="ms-appx:///Assets/Icons/runtime.svg"/></NavigationViewItem.Icon>
+                </NavigationViewItem>
+            </NavigationView.FooterMenuItems>
+            <Grid RowDefinitions="Auto,Auto,*" Padding="28,24,28,0" MaxWidth="1140">
+                <Grid x:Name="PageTitle" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="14" Margin="0,0,0,18">
+                    <TextBlock x:Name="Heading" Style="{StaticResource TitleTextBlockStyle}" Text="首页"/>
+                    <ProgressRing x:Name="Busy" Grid.Column="1" Height="20" Width="20" IsActive="False"/>
+                    <Button Grid.Column="2" Click="Refresh" ToolTipService.ToolTip="刷新" AutomationProperties.Name="刷新">
+                        <FontIcon Glyph="&#xE72C;" FontSize="15"/>
+                    </Button>
+                </Grid>
+                <InfoBar Grid.Row="1" x:Name="Notice" Margin="0,0,0,12" />
+                <ScrollViewer x:Name="Scroll" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
+                    <Grid x:Name="Body" Padding="0,0,4,28">
+                        <StackPanel x:Name="Home" Spacing="8">
+                            <Grid Style="{StaticResource Panel}" Padding="8,6,20,6" ColumnDefinitions="*,Auto">
+                                <Button Click="ViewComputer" Style="{StaticResource SubtleButtonStyle}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12,8" AutomationProperties.Name="关于本机" ToolTipService.ToolTip="查看电脑参数与信息">
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16">
+                                        <Image Source="ms-appx:///Assets/Icons/laptop.svg" Width="64" Height="64"/>
+                                        <StackPanel Grid.Column="1" Spacing="5" VerticalAlignment="Center">
+                                            <TextBlock x:Name="PcName" Style="{StaticResource SubtitleTextBlockStyle}" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock x:Name="Computer" Style="{StaticResource Detail}"/>
+                                        </StackPanel>
+                                        <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="14"/>
+                                    </Grid>
+                                </Button>
+                                <Button x:Name="HomeAccount" Grid.Column="1" Click="OpenHomeAccount" AutomationProperties.Name="账号设置" ToolTipService.ToolTip="账号设置" Style="{StaticResource SubtleButtonStyle}">
+                                    <Image Source="ms-appx:///Assets/Icons/account.svg" Width="34" Height="34"/>
+                                </Button>
+                            </Grid>
+                            <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0">
+                                <TextBlock Text="我的设备" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center"/>
+                                <HyperlinkButton Grid.Column="1" Content="全部设备" Click="RefreshDevices"/>
+                            </Grid>
+                            <TextBlock x:Name="HomeDevices" Style="{StaticResource Detail}"/>
+                            <Grid x:Name="HomeCards" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" SizeChanged="ArrangeHomeCards"/>
+                            <Grid x:Name="HomeDrop" Style="{StaticResource Panel}" RowDefinitions="Auto,Auto" RowSpacing="10"
+                                  DragOver="DragFiles" Drop="DropFiles">
+                                <StackPanel Spacing="6">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Image Source="ms-appx:///Assets/Icons/share.svg" Width="26" Height="26"/>
+                                        <TextBlock Text="小米互传" Style="{StaticResource SubtitleTextBlockStyle}"/>
+                                    </StackPanel>
+                                    <TextBlock x:Name="DropHint" Style="{StaticResource Detail}" Text="拖入文件或文件夹，或按 Ctrl+V 粘贴文件或图片。"/>
+                                    <TextBlock x:Name="Summary" Style="{StaticResource Detail}" Text="正在检查本机运行时…"/>
+                                </StackPanel>
+                                <StackPanel Grid.Row="1" x:Name="HomeActions" Orientation="Horizontal" Spacing="10">
+                                    <Button Content="选择文件" Style="{StaticResource AccentButtonStyle}" Click="ChooseFiles"/>
+                                    <Button Content="查看附近设备" Click="FindDevices"/>
+                                </StackPanel>
+                                <Button Grid.Row="1" x:Name="SetupAction" Click="SetupShare" Visibility="Collapsed" Style="{StaticResource AccentButtonStyle}"/>
+                            </Grid>
+                            <TextBlock Text="常用功能" Style="{StaticResource Section}"/>
+                            <Grid ColumnDefinitions="*,*" RowDefinitions="*,*" ColumnSpacing="8" RowSpacing="8">
+                                <Button HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="16,12" Click="ManageFeatures" AutomationProperties.Name="管理互联模块">
+                                    <StackPanel Orientation="Horizontal" Spacing="12"><Image Source="ms-appx:///Assets/Icons/modules.svg" Width="28" Height="28"/>
+                                        <StackPanel><TextBlock Text="管理互联模块"/><TextBlock x:Name="HomeFeatures" Style="{StaticResource Detail}"/></StackPanel>
+                                    </StackPanel>
+                                </Button>
+                                <Button Grid.Column="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="16,12" Click="ViewClipboard" AutomationProperties.Name="跨设备剪贴板记录">
+                                    <StackPanel Orientation="Horizontal" Spacing="12">
+                                        <Image Source="ms-appx:///Assets/Icons/clipboardSync.svg" Width="28" Height="28"/>
+                                        <TextBlock Text="跨设备剪贴板"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Grid.Row="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="16,12" Click="ViewTransfers" AutomationProperties.Name="传输任务">
+                                    <StackPanel Orientation="Horizontal" Spacing="12"><Image Source="ms-appx:///Assets/Icons/tasks.svg" Width="28" Height="28"/>
+                                        <StackPanel><TextBlock Text="传输任务"/><TextBlock x:Name="HomeTasks" Style="{StaticResource Detail}"/></StackPanel>
+                                    </StackPanel>
+                                </Button>
+                                <Button Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="16,12" Click="ViewReceiver" AutomationProperties.Name="接收设置">
+                                    <StackPanel Orientation="Horizontal" Spacing="12"><Image Source="ms-appx:///Assets/Icons/receive.svg" Width="28" Height="28"/><TextBlock Text="接收设置"/></StackPanel>
+                                </Button>
+                            </Grid>
+                        </StackPanel>
+                        <StackPanel x:Name="Devices" Spacing="8" Visibility="Collapsed">
+                            <Grid Style="{StaticResource Panel}" ColumnDefinitions="*,Auto">
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="我的设备" Style="{StaticResource SubtitleTextBlockStyle}"/>
+                                    <TextBlock x:Name="DevicesHint" Style="{StaticResource Detail}"/>
+                                    <HyperlinkButton x:Name="DevicesAccount" Content="前往账号设置" Click="ViewAccount" Visibility="Collapsed"/>
+                                </StackPanel>
+                                <Button Grid.Column="1" Content="互联设置" Click="ViewFeatures"/>
+                            </Grid>
+                            <StackPanel x:Name="DeviceCards" Spacing="8"/>
+                            <Grid Style="{StaticResource Panel}" ColumnDefinitions="*,Auto">
+                                <TextBlock Text="向附近设备发送文件" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                <Button Grid.Column="1" Content="小米互传" Click="FindDevices"/>
+                            </Grid>
+                        </StackPanel>
+                        <StackPanel x:Name="Share" Spacing="8" Visibility="Collapsed">
+                            <StackPanel x:Name="Requests" Spacing="6"/>
+                            <InfoBar x:Name="SendStatus" Closed="SendStatusClosed"/>
+                            <Grid Style="{StaticResource Panel}" ColumnDefinitions="Auto,*,Auto" AllowDrop="True" DragOver="DragFiles" Drop="DropFiles">
+                                <ContentControl x:Name="SelectionIcon" VerticalAlignment="Center">
+                                    <Image Source="ms-appx:///Assets/Icons/share.svg" Width="44" Height="44"/>
+                                </ContentControl>
+                                <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                                    <TextBlock x:Name="FileTitle" Text="拖入文件或文件夹" Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="FileStats" TextWrapping="Wrap" Visibility="Collapsed"/>
+                                    <TextBlock x:Name="FilesText" Text="按 Ctrl+V 粘贴文件或图片，再选择附近设备。" Style="{StaticResource Detail}" MaxLines="3" TextTrimming="CharacterEllipsis"/>
+                                </StackPanel>
+                                <SplitButton Grid.Column="2" Content="选择文件" Click="PickFiles">
+                                    <SplitButton.Flyout>
+                                        <MenuFlyout>
+                                            <MenuFlyoutItem Text="选择文件夹" Click="ChooseFolder" Icon="Folder"/>
+                                            <MenuFlyoutItem Text="粘贴文件或图片" Click="PasteFiles" Icon="Paste" KeyboardAcceleratorTextOverride="Ctrl+V"/>
+                                            <MenuFlyoutItem x:Name="ClearSelection" Text="清空选择" Click="ClearFiles" IsEnabled="False"/>
+                                        </MenuFlyout>
+                                    </SplitButton.Flyout>
+                                </SplitButton>
+                            </Grid>
+                            <TextBlock Text="附近设备" Style="{StaticResource Section}"/>
+                            <TextBlock x:Name="DeviceHint" Style="{StaticResource Detail}"/>
+                            <StackPanel x:Name="DeviceList" Spacing="6"/>
+                            <TextBlock x:Name="TaskHeading" Text="传输任务" Style="{StaticResource Section}" Visibility="Collapsed"/>
+                            <StackPanel x:Name="Tasks" Spacing="6"/>
+                            <StackPanel x:Name="ShareModule" Margin="0,12,0,0"/>
+                            <Expander x:Name="Receiver" Header="接收设置" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                                <StackPanel x:Name="ReceiverOptions" Visibility="Collapsed" Spacing="12">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <TextBox x:Name="ShareName" Header="本机互传名称"/>
+                                        <Button Grid.Column="1" Content="保存名称" VerticalAlignment="Bottom" Click="SaveName"/>
+                                    </Grid>
+                                    <ComboBox x:Name="Discovery" Header="允许谁发现本机并发来文件" HorizontalAlignment="Stretch" SelectionChanged="SaveDiscovery">
+                                            <x:String>关闭接收</x:String>
+                                            <x:String>仅同账号设备</x:String>
+                                            <x:String>所有人</x:String>
+                                    </ComboBox>
+                                    <TextBlock x:Name="ReceiveInfo" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button Content="查看接收文件" Click="OpenFolder"/>
+                                        <Button Content="更改保存位置" Click="ChangeFolder"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Expander>
+                        </StackPanel>
+                        <StackPanel x:Name="HardwareRows" Spacing="10" Visibility="Collapsed"/>
+                        <StackPanel x:Name="ComputerPage" Spacing="8" Visibility="Collapsed">
+                            <TextBlock Text="关于本机" Style="{StaticResource BodyStrongTextBlockStyle}"/>
+                            <StackPanel x:Name="ComputerSummary" Spacing="8"/>
+                            <Expander x:Name="ComputerDetails" Header="全部参数与信息" Expanding="ExpandComputerDetails" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                                <StackPanel x:Name="ComputerFields" Spacing="6"/>
+                            </Expander>
+                            <Expander x:Name="ComputerShortcuts" Header="互联快捷键指南" Expanding="ExpandComputerShortcuts" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                                <StackPanel x:Name="ShortcutGuide" Spacing="6"/>
+                            </Expander>
+                        </StackPanel>
+                        <StackPanel x:Name="Features" Spacing="8" Visibility="Collapsed">
+                            <StackPanel x:Name="FeatureDevices" Spacing="8"/>
+                            <StackPanel x:Name="SettingRows" Spacing="8"/>
+                        </StackPanel>
+                        <StackPanel x:Name="ToolPage" Spacing="8" Visibility="Collapsed">
+                            <TextBlock Text="互联功能" Style="{StaticResource BodyStrongTextBlockStyle}"/>
+                            <Grid x:Name="ToolLinks" RowSpacing="6" ColumnSpacing="8" SizeChanged="ArrangeTwoColumns"/>
+                            <TextBlock Text="电脑工具" Style="{StaticResource Section}"/>
+                            <StackPanel x:Name="ComputerTools" Spacing="6"/>
+                            <Expander x:Name="Feedback" Header="意见反馈" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Expanding="ExpandFeedback">
+                                <StackPanel Spacing="12">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Orientation="Horizontal" Spacing="12">
+                                            <RadioButton x:Name="FeedbackIssue" Content="遇到问题" IsChecked="True" MinWidth="0"/>
+                                            <RadioButton x:Name="FeedbackIdea" Content="使用建议" MinWidth="0"/>
+                                        </StackPanel>
+                                        <HyperlinkButton Grid.Column="1" Content="我的反馈" Click="ViewFeedbackHistory"/>
+                                    </Grid>
+                                    <TextBox x:Name="FeedbackText" Header="详细描述" MaxLength="500" AcceptsReturn="True" TextWrapping="Wrap"
+                                             MinHeight="106" MaxHeight="180" PlaceholderText="请详细描述遇到的问题"/>
+                                    <Grid x:Name="FeedbackOccurrence" ColumnSpacing="12" RowSpacing="8" SizeChanged="ArrangeTwoColumns">
+                                        <CalendarDatePicker x:Name="FeedbackDate" Header="发生日期" PlaceholderText="请选择日期" HorizontalAlignment="Stretch"/>
+                                        <TimePicker x:Name="FeedbackTime" Header="发生时间" ClockIdentifier="24HourClock" HorizontalAlignment="Stretch"/>
+                                    </Grid>
+                                    <Grid ColumnSpacing="12" RowSpacing="8" SizeChanged="ArrangeTwoColumns">
+                                        <ComboBox x:Name="FeedbackCategory" Header="问题类型" PlaceholderText="请选择问题类型" HorizontalAlignment="Stretch"/>
+                                        <ComboBox x:Name="FeedbackDetail" Header="具体类型" PlaceholderText="请选择具体类型" HorizontalAlignment="Stretch"/>
+                                    </Grid>
+                                    <TextBox x:Name="FeedbackContact" Header="联系方式（选填）" PlaceholderText="手机号码或邮箱" MaxLength="50"/>
+                                    <CheckBox x:Name="FeedbackLog" Content="上传问题日志" IsEnabled="False"/>
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                        <TextBlock Text="反馈将通过小米电脑管家发送给小米。" Style="{StaticResource Detail}" VerticalAlignment="Center"/>
+                                        <Button Grid.Column="1" x:Name="FeedbackSubmit" Content="提交" Click="SubmitFeedback"
+                                                Style="{StaticResource AccentButtonStyle}" MinWidth="90"/>
+                                    </Grid>
+                                </StackPanel>
+                            </Expander>
+                            <Expander Header="更多原版工具" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                                <Grid x:Name="Tools" RowSpacing="6" ColumnSpacing="8" SizeChanged="ArrangeTwoColumns"/>
+                            </Expander>
+                        </StackPanel>
+                        <StackPanel x:Name="Runtime" Spacing="8" Visibility="Collapsed">
+                            <Grid Style="{StaticResource Panel}">
+                                <StackPanel Spacing="10">
+                                    <TextBlock Text="小米电脑管家运行时" Style="{StaticResource SubtitleTextBlockStyle}"/>
+                                    <TextBlock x:Name="InstallInfo" Style="{StaticResource Detail}" IsTextSelectionEnabled="True"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button Content="选择安装包" Click="Install" Style="{StaticResource AccentButtonStyle}"/>
+                                        <Button x:Name="StartButton" Content="启动互联" Click="StartRuntime"/>
+                                        <Button x:Name="RemoveRuntime" Content="卸载运行时" Click="Uninstall" Visibility="Collapsed"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Grid>
+                            <Grid x:Name="DirectPanel" Visibility="Collapsed" Style="{StaticResource Panel}" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                <Image Source="ms-appx:///Assets/Icons/wifi.svg" Width="32" Height="32"/>
+                                <StackPanel Grid.Column="1" Spacing="4">
+                                    <TextBlock Text="Wi-Fi Direct 互传" Style="{StaticResource BodyStrongTextBlockStyle}"/>
+                                    <TextBlock x:Name="DirectHint" Style="{StaticResource Detail}" Text="能发现设备但无法传输时，检查直连网络入站规则。"/>
+                                </StackPanel>
+                                <Button Grid.Column="2" x:Name="DirectAction" Content="检查规则" Click="ManageDirect"/>
+                            </Grid>
+                            <Grid x:Name="PadDriversPanel" Visibility="Collapsed" Style="{StaticResource Panel}" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                <Image Source="ms-appx:///Assets/Icons/padShare.svg" Width="32" Height="32"/>
+                                <StackPanel Grid.Column="1" Spacing="4">
+                                    <TextBlock Text="平板键鼠共享驱动" Style="{StaticResource BodyStrongTextBlockStyle}"/>
+                                    <TextBlock x:Name="PadDriversHint" Style="{StaticResource Detail}" Text="遇到连接错误 4 时，检查小米虚拟总线和虚拟 HID 驱动。"/>
+                                </StackPanel>
+                                <Button Grid.Column="2" x:Name="PadDriversAction" Content="检查驱动" Click="ManagePadDrivers"/>
+                            </Grid>
+                            <Grid x:Name="CastDriversPanel" Visibility="Collapsed" Style="{StaticResource Panel}" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                <Image Source="ms-appx:///Assets/Icons/padMirrorExtend.svg" Width="32" Height="32"/>
+                                <StackPanel Grid.Column="1" Spacing="4">
+                                    <TextBlock Text="平板投屏驱动" Style="{StaticResource BodyStrongTextBlockStyle}"/>
+                                    <TextBlock x:Name="CastDriversHint" Style="{StaticResource Detail}" Text="检查镜像和扩展使用的小米虚拟显示和音频驱动包。"/>
+                                </StackPanel>
+                                <Button Grid.Column="2" x:Name="CastDriversAction" Content="检查投屏驱动" Click="ManagePadDrivers"/>
+                            </Grid>
+                            <Grid x:Name="CameraDriversPanel" Visibility="Collapsed" Style="{StaticResource Panel}" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                <Image Source="ms-appx:///Assets/Icons/camera.svg" Width="32" Height="32"/>
+                                <StackPanel Grid.Column="1" Spacing="4">
+                                    <TextBlock Text="摄像头协同驱动" Style="{StaticResource BodyStrongTextBlockStyle}"/>
+                                    <TextBlock x:Name="CameraDriversHint" Style="{StaticResource Detail}" Text="检查摄像头协同使用的小米虚拟摄像头驱动包。"/>
+                                </StackPanel>
+                                <Button Grid.Column="2" x:Name="CameraDriversAction" Content="检查摄像头驱动" Click="ManagePadDrivers"/>
+                            </Grid>
+                            <TextBlock Text="进程" Style="{StaticResource Section}"/>
+                            <StackPanel x:Name="ProcessRows" Spacing="6"/>
+                            <TextBlock Text="系统服务" Style="{StaticResource Section}"/>
+                            <TextBlock Style="{StaticResource Detail}" Text="仅管理 HyperFluent 部署的服务。无线投屏可单独启用。"/>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button x:Name="EnableServices" Content="启用互联服务" Visibility="Collapsed" Click="StartServices" Style="{StaticResource AccentButtonStyle}"/>
+                                <Button x:Name="StopServices" Content="停止互联服务" Visibility="Collapsed" Click="StopInterconnect"/>
+                                <Button x:Name="RemoveServices" Content="移除互联服务" Visibility="Collapsed" Click="RemoveInterconnect"/>
+                            </StackPanel>
+                            <StackPanel x:Name="ServiceRows" Spacing="6"/>
+                            <StackPanel x:Name="ServiceStartup" Spacing="6"/>
+                        </StackPanel>
+                        <StackPanel x:Name="Settings" Spacing="8" Visibility="Collapsed">
+                            <TextBlock x:Name="AccountHeading" Text="账号" Style="{StaticResource BodyStrongTextBlockStyle}"/>
+                            <ContentControl x:Name="AccountCard" HorizontalContentAlignment="Stretch"/>
+                            <ContentControl x:Name="AccountCheck" HorizontalContentAlignment="Stretch" Visibility="Collapsed"/>
+                            <TextBlock Text="功能管理" Style="{StaticResource Section}"/>
+                            <Button x:Name="ConfigureButton" Click="RestartSetup" AutomationProperties.Name="重新配置运行方式和功能"
+                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="20,12" CornerRadius="8">
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                                    <ImageIcon Source="ms-appx:///Assets/Icons/configure.svg" Width="26" Height="26"/>
+                                    <StackPanel Grid.Column="1" Spacing="2">
+                                        <TextBlock Text="重新配置运行方式和功能" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="ActiveMode" Style="{StaticResource Detail}"/>
+                                    </StackPanel>
+                                    <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="14"/>
+                                </Grid>
+                            </Button>
+                            <Expander x:Name="FeatureManagement" Header="管理互联模块" Expanding="ExpandModules" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                                <StackPanel Spacing="8">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <TextBox x:Name="Filter" PlaceholderText="搜索模块" AutomationProperties.Name="搜索模块" TextChanged="FilterFeatures"/>
+                                        <Button Grid.Column="1" Content="功能预设…" Click="ChoosePreset"/>
+                                    </Grid>
+                                    <StackPanel x:Name="FeatureRows" Spacing="6"/>
+                                </StackPanel>
+                            </Expander>
+                            <Expander x:Name="MipcPlusSettings" Header="MIPCPlus 外部补丁" Expanding="ExpandMipcPlus" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                                <StackPanel x:Name="MipcPlusRows" Spacing="6"/>
+                            </Expander>
+                            <TextBlock Text="通用" Style="{StaticResource Section}"/>
+                            <Expander x:Name="StartupSettings" Header="启动与后台" Expanding="ExpandStartup" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                                <StackPanel x:Name="StartupRows" Spacing="6"/>
+                            </Expander>
+                            <Expander x:Name="OsdSettings" Header="OSD 通知" Expanding="ExpandOsd" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                                <StackPanel x:Name="OsdRows" Spacing="6"/>
+                            </Expander>
+                            <Grid Style="{StaticResource Panel}" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Padding="20,12">
+                                <ImageIcon Source="ms-appx:///Assets/Icons/appearance.svg" Width="26" Height="26"/>
+                                <TextBlock Grid.Column="1" Text="应用主题" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="ThemeChoice" Grid.Column="2" SelectionChanged="ThemeChanged" AutomationProperties.Name="应用主题">
+                                    <x:String>跟随系统</x:String>
+                                    <x:String>浅色</x:String>
+                                    <x:String>深色</x:String>
+                                </ComboBox>
+                            </Grid>
+                            <TextBlock x:Name="IntegrationHeading" Text="Windows 集成" Style="{StaticResource Section}"/>
+                            <ContentControl x:Name="ExtensionRow" HorizontalContentAlignment="Stretch"/>
+                            <ContentControl x:Name="SendToRow" HorizontalContentAlignment="Stretch"/>
+                            <TextBlock Text="关于" Style="{StaticResource Section}"/>
+                            <TextBlock x:Name="Versions" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                            <TextBlock Style="{StaticResource Detail}" Text="独立开源项目。小米服务、设备支持及登录由官方客户端提供。"/>
+                        </StackPanel>
+                    </Grid>
+                </ScrollViewer>
+            </Grid>
+        </NavigationView>
+        <Grid x:Name="SetupView" Grid.Row="1" Visibility="Collapsed" ColumnDefinitions="Auto,*" MaxWidth="1080" Padding="24,20,24,24" ColumnSpacing="28">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <ScrollViewer x:Name="SetupRail" Visibility="Collapsed" Grid.RowSpan="4" Width="190">
+                <StackPanel Spacing="6">
+                    <TextBlock Text="初始配置" Style="{StaticResource SubtitleTextBlockStyle}" Margin="12,0,0,18"/>
+                    <StackPanel x:Name="SetupSteps" Spacing="4"/>
+                </StackPanel>
+            </ScrollViewer>
+            <StackPanel Grid.Column="1" Spacing="6" Margin="0,0,0,18">
+                <TextBlock x:Name="SetupIndex" Style="{StaticResource Detail}"/>
+                <TextBlock x:Name="SetupHeading" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="Wrap"/>
+            </StackPanel>
+            <InfoBar Grid.Column="1" Grid.Row="1" x:Name="SetupNotice" Margin="0,0,0,10"/>
+            <ScrollViewer Grid.Column="1" Grid.Row="2" x:Name="SetupScroll" HorizontalScrollMode="Disabled">
+                <StackPanel x:Name="SetupCards" Spacing="10" Padding="0,2,14,16"/>
+            </ScrollViewer>
+            <Grid Grid.Column="1" Grid.Row="3" ColumnDefinitions="*,Auto,Auto" Margin="0,14,0,0" ColumnSpacing="10">
+                <StackPanel x:Name="SetupBusy" Visibility="Collapsed" Spacing="6" VerticalAlignment="Center" Margin="0,0,14,0">
+                    <TextBlock x:Name="SetupStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                    <ProgressBar x:Name="SetupProgress" IsIndeterminate="True"/>
+                </StackPanel>
+                <Button x:Name="SetupBack" Grid.Column="1" Content="上一步" Click="PreviousSetup" MinWidth="92"/>
+                <Button x:Name="SetupNext" Grid.Column="2" Content="下一步" Click="NextSetup" Style="{StaticResource AccentButtonStyle}" MinWidth="108"/>
+            </Grid>
+        </Grid>
+    </Grid>
+</Window>

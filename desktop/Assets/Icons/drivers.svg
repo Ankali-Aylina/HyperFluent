@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" fill="none">
+  <defs>
+    <linearGradient id="pins" x2=".32" y2="1"><stop stop-color="#B3C0D0"/><stop offset="1" stop-color="#61728C"/></linearGradient>
+    <linearGradient id="board" x2=".32" y2="1"><stop stop-color="#6BC9BE"/><stop offset="1" stop-color="#248F8F"/></linearGradient>
+    <linearGradient id="chip" x2=".32" y2="1"><stop stop-color="#637EAC"/><stop offset="1" stop-color="#364F80"/></linearGradient>
+  </defs>
+  <path d="M15 4v40M24 4v40M33 4v40M4 15h40M4 24h40M4 33h40" stroke="url(#pins)" stroke-linecap="round" stroke-width="4.5"/>
+  <rect x="7" y="7" width="34" height="34" rx="7" fill="url(#board)"/>
+  <rect x="13" y="13" width="22" height="22" rx="4.5" fill="url(#chip)"/>
+  <path stroke="#E3FFFD" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" d="M24 18v12m-5-5 5 5 5-5"/>
+</svg>

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" fill="none">
+  <defs>
+    <linearGradient id="top" x2=".32" y2="1"><stop stop-color="#D5CBF1"/><stop offset="1" stop-color="#B6AAEC"/></linearGradient>
+    <linearGradient id="side" x2=".32" y2="1"><stop stop-color="#B69DEA"/><stop offset="1" stop-color="#755BC8"/></linearGradient>
+    <linearGradient id="front" x2=".32" y2="1"><stop stop-color="#8673D3"/><stop offset="1" stop-color="#6453B1"/></linearGradient>
+    <linearGradient id="band" x2=".32" y2="1"><stop stop-color="#B3DEED"/><stop offset="1" stop-color="#79A7D9"/></linearGradient>
+  </defs>
+  <path fill="url(#side)" d="M3 15q0-3 3-4.5l15-8q3-1.5 6 0l15 8q3 1.5 3 4.5v18q0 3-3 4.5l-15 8q-3 1.5-6 0l-15-8Q3 36 3 33Z"/>
+  <path fill="url(#front)" d="M24 23 44.6 13l.4 2v18q0 3-3 4.5l-15 8q-1.5.8-3 .8Z"/>
+  <path fill="url(#top)" d="M3.5 13q.5-1.5 2.5-2.5l15-8q3-1.5 6 0l15 8q2 1 2.5 2.5L24 23Z"/>
+  <path d="M10 8.4 18 4l21 11.7-8 3.9Z" fill="#D2EBF4"/>
+  <path fill="url(#band)" d="M31 19.6 39 15.7v11L35 26l-4 5Z"/>
+  <path d="m9 30 7 3.5" stroke="#E3DDFF" stroke-width="3" stroke-linecap="round"/>
+</svg>
