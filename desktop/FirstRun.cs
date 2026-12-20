@@ -83,10 +83,11 @@ public sealed partial class MainWindow
         if (loginWait.IsEnabled) throw new InvalidOperationException("正在等待互联服务启动，请稍后再配置。");
         if (manager.OwnsHost)
         {
-            if (!await Confirm("停止独立互联并重新配置？", "将断开设备连接并关闭剪贴板窗口，保留系统服务和登录状态。如有传输或设备协作，将取消本次操作。", "停止并继续")) return;
+            if (!await Confirm("停止互联并重新配置？", "将断开设备连接、关闭剪贴板窗口，并重新核对 HyperFluent 托管的互联服务。官方管家服务不会被停止。如有传输或设备协作，将取消本次操作。", "停止并继续")) return;
             await RequireIdleShare();
             await manager.StopShareAsync();
         }
+        await manager.PrepareReconfigurationAsync();
         ShowSetup(pendingFiles is { } selection ? ["--send", .. selection.Paths] : []);
         pendingFiles = null;
         await BeginSetup(null);

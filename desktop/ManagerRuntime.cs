@@ -136,6 +136,14 @@ internal sealed class ManagerRuntime
         return restart;
     }
 
+    internal async Task PrepareReconfigurationAsync()
+    {
+        await RefreshServicesAsync();
+        if (!ManagedRuntime) return;
+        var running = Interconnect.Where(name => Services[name] == "running").ToArray();
+        if (running.Length != 0) await ManageAsync("stop", running);
+    }
+
     internal async Task DeployAsync(string path, string[]? setupDrivers = null, bool withAccount = false)
     {
         if (Versions.Any(Installed)) throw new InvalidOperationException("已检测到原版管家或托管运行时，请刷新组件页核对现有安装。");
@@ -430,7 +438,13 @@ internal sealed class ManagerRuntime
             if (owner is { HasExited: true })
                 throw new InvalidOperationException($"{label}提前退出，退出码 0x{owner.ExitCode:X8}。");
             if (timeout.IsCancellationRequested)
-                throw new TimeoutException($"{label}未在 20 秒内就绪，请打开管家检查首次设置。");
+            {
+                if (owner is null)
+                    throw new TimeoutException($"{label}未在 20 秒内就绪，请打开管家检查首次设置。");
+                owner.Kill();
+                await owner.WaitForExitAsync();
+                throw new TimeoutException($"{label}未在 20 秒内就绪，已清理本次启动的宿主。请重试或打开管家检查首次设置。");
+            }
             await Task.Delay(250);
         }
     }

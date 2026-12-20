@@ -20,7 +20,7 @@
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.png">
   <img src="docs/images/home-light.png" width="100%" alt="HyperFluent 首页：管理手机和平板，拖放文件到小米互传，查看剪贴板和传输任务">
 </picture>
-<p align="center"><sub>HyperFluent 0.6.1 · WinUI 3 界面截图，设备与内容使用示例数据 · <a href="docs/images/home-light.png">浅色</a> / <a href="docs/images/home-dark.png">深色</a></sub></p>
+<p align="center"><sub>HyperFluent 0.6.2 · WinUI 3 界面截图，设备与内容使用示例数据 · <a href="docs/images/home-light.png">浅色</a> / <a href="docs/images/home-dark.png">深色</a></sub></p>
 
 **HyperFluent 是小米电脑管家的非官方 Windows 前端。** 它把常用的互联操作放进资源管理器、系统托盘和快捷键里。你可以保留原版管家，也可以只部署互联所需的原厂组件，日常使用无需打开原版主窗口。
 
