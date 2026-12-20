@@ -13,7 +13,7 @@
     <ApplicationIcon>Assets\HyperFluent.ico</ApplicationIcon>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>0.6.0</Version>
+    <Version>0.6.1</Version>
     <PublishTrimmed>false</PublishTrimmed>
     <CargoProfile>debug</CargoProfile>
     <CargoProfile Condition="'$(Configuration)' == 'Release'">release</CargoProfile>
@@ -22,7 +22,8 @@
   <ItemGroup>
     <Content Include="Assets\HyperFluent.ico;Assets\HyperFluent.png;Assets\Clipboard.ico" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\Icons\*.svg;Assets\Icons\Fluent-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
-    <ProjectReference Include="../plugins/ThinkBook/HyperFluent.ThinkBook.csproj" />
+    <ProjectReference Include="../hardware/HyperFluent.Hardware.csproj" />
+    <ProjectReference Include="../plugins/ThinkBook/HyperFluent.ThinkBook.csproj" ReferenceOutputAssembly="false" />
     <PackageReference Include="System.Management" Version="10.0.13" />
     <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.3" />
     <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
@@ -38,5 +39,12 @@
   <Target Name="PublishWinUIResources" AfterTargets="Publish">
     <Copy SourceFiles="$(TargetDir)App.xbf;$(TargetDir)MainWindow.xbf;$(TargetDir)$(AssemblyName).pri"
           DestinationFolder="$(PublishDir)" />
+  </Target>
+  <Target Name="CopyBundledHardwarePlugin" AfterTargets="Build;Publish">
+    <MakeDir Directories="$(TargetDir)Plugins\ThinkBook" />
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\..\plugins\ThinkBook\bin\$(Configuration)\net10.0-windows\HyperFluent.ThinkBook.dll"
+          DestinationFolder="$(TargetDir)Plugins\ThinkBook" />
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\..\plugins\ThinkBook\plugin.json"
+          DestinationFolder="$(TargetDir)Plugins\ThinkBook" />
   </Target>
 </Project>

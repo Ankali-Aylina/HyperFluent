@@ -33,7 +33,8 @@ public sealed partial class MainWindow : Window
     public MainWindow(bool uninstalling = false)
     {
         manager = new ManagerRuntime { AllowShare = AllowShare };
-        hardware = [new ThinkBook.ThinkBookModes(), new XiaomiModes(manager), new ThinkBook.KeyboardBacklight(), new PanelBrightness()];
+        pluginCatalog = new HardwarePluginCatalog();
+        hardware = [new XiaomiModes(manager), new PanelBrightness(), .. pluginCatalog.Load()];
         InitializeComponent();
         Art.SettingsHeader(FeatureManagement, "modules");
         Art.SettingsHeader(MipcPlusSettings, "modules");
@@ -122,6 +123,7 @@ public sealed partial class MainWindow : Window
             {
                 if (pinned == null) Registry.SetValue(Preferences, "RuntimeVersion", ManagerRuntime.Version);
                 if (mode == null) Registry.SetValue(Preferences, "SetupMode", manager.ManagedRuntime ? StandaloneMode : TakeoverMode);
+                await StartLoginShare();
                 _ = LoadRunningProfile();
             }
             else if (manager.AwaitingAutomaticServices())
@@ -1139,7 +1141,7 @@ public sealed partial class MainWindow : Window
                     "直接发送时，接收设备可能把子文件放在同一目录。" });
             content = panel;
         }
-        if (!await Confirm($"发送到 {name}", content, "发送")) return;
+        if (!await Confirm($"发送到 {name}", content, "发送", quickSelection == null ? Root.XamlRoot : quickScroll.XamlRoot)) return;
         string? staged = null;
         if (png != null)
             staged = await SendArchive.WriteImageAsync(selection[0], png);
@@ -1153,7 +1155,8 @@ public sealed partial class MainWindow : Window
             selection = [staged];
             pendingTransfers.Add(staged, (id.ToString(), null));
         }
-        SendCreation? creation = null;
+        var creation = new SendCreation(id.ToString(), name, selected, staged,
+            !hasFolder && selection.Length == 1 ? selection[0] : null);
         bool submitted = false;
         try
         {
@@ -1163,10 +1166,22 @@ public sealed partial class MainWindow : Window
             var parameters = new { deviceId = id.ToString(), files = selection,
                 selectedParentDir = Path.GetDirectoryName(selection[0]) ?? string.Empty, type = 3 };
             SendStatus.IsOpen = false;
+            if (quickSelection != null)
+            {
+                HashSet<int>? existing = null;
+                if (!manager.Listening)
+                {
+                    var before = await manager.InvokeAsync("midrop.task.status.get", new { });
+                    existing = before.GetProperty("statuses").EnumerateArray()
+                        .Where(item => item.GetProperty("deviceId").ToString() == creation.Device)
+                        .Select(item => item.GetProperty("taskId").GetInt32()).ToHashSet();
+                }
+                if (quickFiles != quickSelection) return;
+                BeginQuickSend(creation, existing);
+            }
             if (manager.Listening)
             {
-                creation = creatingSend = new SendCreation(parameters.deviceId, name, selected, staged,
-                    !hasFolder && selection.Length == 1 ? selection[0] : null);
+                creatingSend = creation;
                 await manager.InvokeSessionAsync("midrop.createSendTask", parameters, () => creatingSend == creation);
             }
             else await manager.InvokeAsync("midrop.createSendTask", parameters);
@@ -1175,13 +1190,15 @@ public sealed partial class MainWindow : Window
         finally
         {
             if (!submitted && creatingSend == creation) creatingSend = null;
+            if (!submitted && quickSend?.Creation == creation)
+                quickSend.Finish("未能确认发送状态，请核对任务后再试。");
             if (!submitted && staged != null && pendingTransfers.TryGetValue(staged, out var entry) && entry.Task == null)
                 RemoveStagedFile(staged);
         }
-        if (quickSelection != null) ViewTasks();
-        else if (png != null && mainFiles == selected) SelectFiles([]);
-        if (creation == null) Show("已请求创建任务，请在传输任务中核对结果。");
-        else if (creatingSend == creation) _ = WaitForCreation(creation);
+        if (quickSelection == null && png != null && mainFiles == selected) SelectFiles([]);
+        if (creatingSend == creation) _ = WaitForCreation(creation);
+        else if (quickSend is { Existing: not null } send && send.Creation == creation) _ = FollowOfficialSend(send);
+        else if (!manager.Listening && quickSelection == null) Show("已请求创建任务，请在传输任务中核对结果。");
         await LoadTasks();
     }
 

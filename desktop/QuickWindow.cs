@@ -12,7 +12,11 @@ public sealed partial class MainWindow
     private Window? quickWindow;
     private bool dismissInactiveQuick;
     private long quickDismissedAt;
+    private System.Drawing.Point quickDismissedPoint;
     private SendSelection? quickFiles;
+    private readonly ContentControl quickSendArea = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
+    private readonly StackPanel quickPicker = new() { Spacing = 10 };
+    private QuickSend? quickSend;
     private readonly TextBlock quickHint = new() { TextWrapping = TextWrapping.Wrap };
     private readonly StackPanel quickTargets = new() { Spacing = 6 };
     private readonly StackPanel quickSwitches = new() { Spacing = 6 };
@@ -31,8 +35,31 @@ public sealed partial class MainWindow
     private void DismissInactiveQuick()
     {
         if (!dismissInactiveQuick || Busy.IsActive || !CanDismissQuick) return;
-        quickDismissedAt = Environment.TickCount64;
         quickWindow!.Close();
+    }
+
+    private void ActivateQuickWindow()
+    {
+        if (quickWindow is not { } window) return;
+        dismissInactiveQuick = false;
+        quickDismissedAt = 0;
+        var presenter = (OverlappedPresenter)window.AppWindow.Presenter;
+        if (presenter.State == OverlappedPresenterState.Minimized) presenter.Restore();
+        var handle = WinRT.Interop.WindowNative.GetWindowHandle(window);
+        window.Activate();
+        SetWindowPos(handle, WindowTop, 0, 0, 0, 0,
+            SetWindowPosNoMove | SetWindowPosNoSize | SetWindowPosShowWindow);
+        BringWindowToTop(handle);
+        if (!SetForegroundWindow(handle))
+        {
+            SetWindowPos(handle, WindowTopmost, 0, 0, 0, 0,
+                SetWindowPosNoMove | SetWindowPosNoSize | SetWindowPosShowWindow);
+            SetWindowPos(handle, WindowNotTopmost, 0, 0, 0, 0,
+                SetWindowPosNoMove | SetWindowPosNoSize | SetWindowPosShowWindow);
+            BringWindowToTop(handle);
+            SetForegroundWindow(handle);
+        }
+        presenter.IsAlwaysOnTop = false;
     }
 
     private void QuickKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs args)
@@ -47,12 +74,15 @@ public sealed partial class MainWindow
     {
         if (Busy.IsActive)
         {
-            quickWindow?.Activate();
+            ActivateQuickWindow();
             return;
         }
         dismissInactiveQuick = false;
         quickFiles?.CancelScan();
         quickFiles = selection;
+        quickSend = null;
+        quickSendArea.Content = null;
+        quickPicker.Children.Clear();
         quickBody.Children.Clear();
         quickTargets.Children.Clear();
         quickSwitches.Children.Clear();
@@ -68,7 +98,12 @@ public sealed partial class MainWindow
             {
                 if (window != quickWindow) return;
                 dismissInactiveQuick = args.WindowActivationState == WindowActivationState.Deactivated && CanDismissQuick;
-                if (dismissInactiveQuick) DispatcherQueue.TryEnqueue(DismissInactiveQuick);
+                if (dismissInactiveQuick)
+                {
+                    quickDismissedAt = Environment.TickCount64;
+                    quickDismissedPoint = System.Windows.Forms.Cursor.Position;
+                    DispatcherQueue.TryEnqueue(DismissInactiveQuick);
+                }
             };
             window.Closed += (_, _) =>
             {
@@ -81,6 +116,9 @@ public sealed partial class MainWindow
                 quickWindow = null;
                 quickFiles?.CancelScan();
                 quickFiles = null;
+                quickSend = null;
+                quickSendArea.Content = null;
+                quickPicker.Children.Clear();
                 quickTargets.Children.Clear();
                 quickDevices.Children.Clear();
                 quickSettings.Children.Clear();
@@ -92,8 +130,6 @@ public sealed partial class MainWindow
             ((OverlappedPresenter)window.AppWindow.Presenter).IsMaximizable = false;
         }
         var current = quickWindow;
-        if (selection != null && current.AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } minimized)
-            minimized.Restore();
         var point = System.Windows.Forms.Cursor.Position;
         var area = DisplayArea.GetFromPoint(new PointInt32(point.X, point.Y), DisplayAreaFallback.Primary).WorkArea;
         current.AppWindow.Move(new PointInt32(area.X, area.Y));
@@ -112,7 +148,7 @@ public sealed partial class MainWindow
         quickScroll.ChangeView(null, 0, null, true);
         if (selection == null)
         {
-            current.Activate();
+            ActivateQuickWindow();
             OpenQuickPage(page);
             return;
         }
@@ -134,18 +170,14 @@ public sealed partial class MainWindow
         quickBody.Children.Add(new TextBlock { Text = selection.Names,
             TextWrapping = TextWrapping.Wrap, MaxLines = 3, TextTrimming = TextTrimming.CharacterEllipsis });
         quickHint.Text = "正在获取附近设备…";
-        quickBody.Children.Add(quickHint);
-        quickBody.Children.Add(quickTargets);
+        quickPicker.Children.Add(quickHint);
+        quickPicker.Children.Add(quickTargets);
+        quickSendArea.Content = quickPicker;
+        quickBody.Children.Add(quickSendArea);
         var view = new Button { Content = "在小米互传中查看", HorizontalAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(12, 9, 12, 9) };
         view.Click += (_, _) => { quickFiles = null; Reopen([]); SetSelection(selection.Paths.Length == 0 ? null : selection); };
-        quickBody.Children.Add(view);
-        current.Activate();
-        if (!SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(current)))
-        {
-            var presenter = (OverlappedPresenter)current.AppWindow.Presenter;
-            presenter.IsAlwaysOnTop = true;
-            presenter.IsAlwaysOnTop = false;
-        }
+        quickPicker.Children.Add(view);
+        ActivateQuickWindow();
         await Execute(async () =>
         {
             if (!manager.Ready) await manager.ConnectAsync();
@@ -158,8 +190,7 @@ public sealed partial class MainWindow
                 var refresh = new Button { Content = new FontIcon { Glyph = "\uE72C", FontSize = 15 }, HorizontalAlignment = HorizontalAlignment.Right };
                 AutomationProperties.SetName(refresh, "刷新附近设备");
                 refresh.Click += async (_, _) => await Execute(() => LoadTargets());
-                Grid.SetColumn(refresh, 2);
-                heading.Children.Add(refresh);
+                quickPicker.Children.Insert(0, refresh);
             }
         });
     }

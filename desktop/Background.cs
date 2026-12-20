@@ -62,6 +62,22 @@ public sealed partial class MainWindow
     [DllImport("user32.dll")]
     private static extern bool SetForegroundWindow(nint window);
 
+    [DllImport("user32.dll")]
+    private static extern nint GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern bool BringWindowToTop(nint window);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPos(nint window, nint insertAfter, int x, int y, int width, int height, uint flags);
+
+    private const nint WindowTop = 0;
+    private const nint WindowTopmost = -1;
+    private const nint WindowNotTopmost = -2;
+    private const uint SetWindowPosNoMove = 0x0002;
+    private const uint SetWindowPosNoSize = 0x0001;
+    private const uint SetWindowPosShowWindow = 0x0040;
+
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
     private static extern nint GetWindowLongPtr(nint window, int index);
 
@@ -172,7 +188,9 @@ public sealed partial class MainWindow
         {
             if (args.Button == Forms.MouseButtons.Left && Environment.TickCount64 - trayDoubleClickTime >= 300 && !trayClick.IsEnabled)
             {
-                hideQuickOnClick = quickWindow != null || Environment.TickCount64 - quickDismissedAt <= 500;
+                hideQuickOnClick = quickWindow is { } window && GetForegroundWindow() == WinRT.Interop.WindowNative.GetWindowHandle(window)
+                    || Environment.TickCount64 - quickDismissedAt <= 200 && Forms.Cursor.Position == quickDismissedPoint;
+                quickDismissedAt = 0;
                 trayClick.Start();
             }
         };
@@ -187,9 +205,10 @@ public sealed partial class MainWindow
         {
             trayClick.Stop();
             if (!tray.Visible) return;
-            if (quickFiles != null || quickWindow != null && (Busy.IsActive || !CanDismissQuick)) quickWindow!.Activate();
+            if (quickFiles != null || quickWindow != null && !CanDismissQuick) ActivateQuickWindow();
             else if (hideQuickOnClick) quickWindow?.Close();
-            else if (quickWindow == null) ShowQuickWindow(null);
+            else if (quickWindow != null) ActivateQuickWindow();
+            else ShowQuickWindow(null);
         };
         toastTimer.Tick += TickToasts;
         osdTimer.Tick += CheckLockKeys;
@@ -497,6 +516,7 @@ public sealed partial class MainWindow
             ShareModule.Children.Clear();
             quickTargets.Children.Clear();
             quickHint.Text = "互联已停止。";
+            if (quickSend is { Finished: false }) quickSend.Finish("互联已停止，无法继续获取进度。");
             Tasks.Children.Clear();
             TaskHeading.Visibility = Visibility.Collapsed;
             DeviceCards.Children.Clear();
@@ -604,7 +624,8 @@ public sealed partial class MainWindow
         }
         if (arguments is ["--control-center"])
         {
-            ShowQuickWindow(null);
+            if (quickWindow != null) ActivateQuickWindow();
+            else ShowQuickWindow(null);
             return;
         }
         ShowMainWindow(refreshHome, closeQuick: true);
@@ -644,6 +665,8 @@ public sealed partial class MainWindow
                     if (update.Receiving == false || update.Receiving == null && update.SourceFile != null)
                         ObserveSend(update.Device, update.TaskId, update.SourceFile);
                 }
+                UpdateQuickSend(new TransferId(update.Device, update.TaskId, update.Receiving switch
+                    { true => 1, false => 0, null => null }, update.Nonce), update.State, update.Error, update.Progress);
                 UpdateReceiveNotice(method, update);
                 if (update.State is >= 6 and <= 12)
                 {

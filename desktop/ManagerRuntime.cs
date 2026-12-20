@@ -9,8 +9,8 @@ namespace HyperFluent.Desktop;
 
 internal sealed class ManagerRuntime
 {
-    internal const string DefaultVersion = "6.0.0.39";
-    internal const string AlternateVersion = "6.0.2.47";
+    internal const string DefaultVersion = "6.0.2.47";
+    internal const string AlternateVersion = "6.0.0.39";
     internal static readonly string[] Versions = [DefaultVersion, AlternateVersion];
     internal static string Version { get; private set; } = DefaultVersion;
     private static readonly string Core = Path.Combine(AppContext.BaseDirectory, "hyperfluent-core.exe");

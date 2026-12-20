@@ -276,8 +276,8 @@ public sealed partial class MainWindow
                         await DrawSetup(SetupStep.Source);
                     };
                     SetupCards.Children.Add(versions);
-                    if (ManagerRuntime.Version == ManagerRuntime.AlternateVersion)
-                        Note("此版本已离线验证签名和组件，互联功能尚未实机验收。建议日常使用 6.0.0.39。");
+                    if (ManagerRuntime.Version == ManagerRuntime.DefaultVersion)
+                        Note("此版本已验证安装包和组件，全新扫码登录和跨设备互联尚未完整实测。");
                     Card("receive", setupPackage == null ? "选择小米电脑管家安装包" : $"{setupPackage.Publisher} · {setupPackage.Version}",
                         setup.Source ?? "可从小米官网下载、复用下载缓存或导入本地 EXE、ZIP。仅接受通过签名和版本检查的安装包。");
                     Action(setup.Source == null ? "选择来源" : "更换安装包", SelectSetupPackage);

@@ -1,13 +1,33 @@
 # 适配硬件插件
 
-一个插件负责一项控制。主窗口「性能与硬件」和托盘共用同一组实例，界面由 [HardwareControls.cs](../desktop/HardwareControls.cs) 生成。0.5.0 采用编译期注册，直接复制 DLL 到安装目录不会加载插件。
+一个插件负责一项控制。主窗口「性能与硬件」和托盘共用同一组实例，界面由 [HardwareControls.cs](../desktop/HardwareControls.cs) 生成。插件通过独立目录和 `plugin.json` 清单加载，适配代码不需要写入 HyperFluent 主程序或重新编译主程序。
+
+## 安装和管理插件
+
+- 从 GitHub 下载插件 ZIP，在主窗口「性能与硬件 → 机型插件」选择「导入插件」。
+- 本地开发时可以直接选择构建出的 DLL。若 DLL 旁边有 `plugin.json`，应用会一并复制；没有清单时会按 DLL 文件名生成本地清单。
+- 也可以把插件目录复制到 `%LOCALAPPDATA%\HyperFluent\Plugins\<插件目录>`。目录根部必须包含 `plugin.json` 和入口 DLL。
+- 在「机型插件」区域可以停用或重新启用插件，也可以打开用户插件目录。新插件和启停状态在下次启动 HyperFluent 后生效。
+- 插件包应包含自己的依赖 DLL。入口程序集必须位于插件目录内，清单中的路径不能指向目录外的文件。
+
+清单最小示例：
+
+```json
+{
+  "id": "vendor-model",
+  "name": "厂商型号适配",
+  "version": "0.1.0",
+  "entryAssembly": "Vendor.Hardware.dll",
+  "description": "提供性能档位和键盘背光控制"
+}
+```
 
 ## 从 21LF 示例开始
 
-1. 参考 [ThinkBook 工程](../plugins/ThinkBook/HyperFluent.ThinkBook.csproj)，在 `plugins/<厂商>/` 新建 `net10.0-windows` 类库，引用 `../../hardware/HyperFluent.Hardware.csproj`。只引入本机接口需要的依赖。
+1. 参考 [ThinkBook 工程](../plugins/ThinkBook/HyperFluent.ThinkBook.csproj)，在 `plugins/<厂商>/` 新建 `net10.0-windows` 类库，引用 `../../hardware/HyperFluent.Hardware.csproj`。只引入本机接口需要的依赖，并把插件发布为独立 DLL。
 2. 实现 [IHardwarePlugin](../hardware/IHardwarePlugin.cs)。参照 [ThinkBookModes.cs](../plugins/ThinkBook/ThinkBookModes.cs) 将识别、读取、写入留在插件内。避免把厂商分支写入两套 UI。
-3. 在 [桌面工程](../desktop/HyperFluent.Desktop.csproj) 添加 `ProjectReference`。在 [MainWindow 构造函数](../desktop/MainWindow.xaml.cs) 的 `hardware` 数组加入实例。多插件可以同时适用，同一硬件的档位控制应按机型互斥。
-4. 执行 `dotnet build desktop/HyperFluent.Desktop.csproj -c Debug`。用主窗口和 `--control-center` 验证同一硬件，再按下表保存结果。
+3. 添加 `plugin.json`，填写稳定的 `id`、版本、入口 DLL 和适配范围。不要依赖桌面工程的编译期注册。
+4. 执行 `dotnet build plugins/<厂商>/<插件工程>.csproj -c Release`，将 DLL、依赖和清单放进同一目录或 ZIP。导入后重启 HyperFluent，再用主窗口和 `--control-center` 验证同一硬件。
 
 ## 接口约定
 

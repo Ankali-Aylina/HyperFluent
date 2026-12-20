@@ -16,9 +16,11 @@ try {
     dotnet publish desktop/HyperFluent.Desktop.csproj -c Release -r win-x64 --self-contained true `
         -p:WindowsAppSDKSelfContained=true -p:DebugType=None -o $output -v:minimal
     if ($LASTEXITCODE -ne 0) { throw '桌面应用发布失败' }
+    $pluginOutput = New-Item -ItemType Directory -Path "$output\Plugins\ThinkBook"
+    Copy-Item -LiteralPath plugins/ThinkBook/bin/Release/net10.0-windows/HyperFluent.ThinkBook.dll,plugins/ThinkBook/plugin.json -Destination $pluginOutput
     foreach ($name in 'HyperFluent.Desktop.exe','hyperfluent-core.exe','App.xbf','MainWindow.xbf','HyperFluent.Desktop.pri','Thrift.dll',
         'Assets/HyperFluent.ico','Assets/HyperFluent.png','Assets/Clipboard.ico','Assets/Icons/Fluent-LICENSE.txt',
-        'HyperFluent.Hardware.dll','HyperFluent.ThinkBook.dll','System.Management.dll','System.ServiceProcess.ServiceController.dll') {
+        'HyperFluent.Hardware.dll','Plugins/ThinkBook/HyperFluent.ThinkBook.dll','Plugins/ThinkBook/plugin.json','System.Management.dll','System.ServiceProcess.ServiceController.dll') {
         Get-Item -LiteralPath (Join-Path $output $name) | Out-Null
     }
     foreach ($icon in Get-ChildItem -LiteralPath desktop/Assets/Icons -Filter '*.svg') {

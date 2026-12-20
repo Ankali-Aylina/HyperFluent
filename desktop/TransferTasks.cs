@@ -43,6 +43,10 @@ public sealed partial class MainWindow
                 hasTask && task.TryGetProperty("taskType", out var type) ? type.GetInt32() : null;
             var id = new TransferId(key.Device, key.Task, direction,
                 hasTask && task.TryGetProperty("nounce", out var nonce) ? nonce.GetInt32() : null);
+            if (quickSend is { Finished: false, Existing: { } existing, TaskId: null } send &&
+                direction == 0 && key.Device == send.Creation.Device && !existing.Contains(key.Task) &&
+                (!hasTask || send.Creation.MatchesSource(TransferUpdate.SingleSource(task))))
+                send.TaskId = key.Task;
             if (direction == 0 && hasTask && TransferUpdate.SingleSource(task) is { } source &&
                 (pendingTransfers.ContainsKey(source) || state is >= 0 and <= 5 && previous.GetValueOrDefault(key)?.Id != id))
                 ObserveSend(key.Device, key.Task, source);
@@ -64,12 +68,21 @@ public sealed partial class MainWindow
         DisplayRequests();
     }
 
-    private void AddTransferRow(TransferId id, int state, JsonElement item, JsonElement? task, TransferProgress? snapshot)
+    private static string TransferLabel(int state, int? error)
     {
         string[] labels = ["排队中", "正在创建热点", "等待接收", "正在连接", "正在接收", "正在发送",
             "传输失败", "连接超时", "已取消", "对方已取消接收", "传输中止", "对方已拒绝", "传输完成"];
-        string status = state is >= 0 and <= 12 ? labels[state] : $"未知状态 {state}";
-        if (state == 6 && item.TryGetProperty("error", out var error)) status = TransferFailure(error.GetInt32());
+        if (state == 6 && error is int code) return TransferFailure(code);
+        return state is >= 0 and <= 12 ? labels[state] : $"未知状态 {state}";
+    }
+
+    private static string FormatProgress(TransferProgress progress) =>
+        $"{progress.Fraction:P0}  ·  {SendSelection.Size(progress.Current)} / {SendSelection.Size(progress.Total)}";
+
+    private void AddTransferRow(TransferId id, int state, JsonElement item, JsonElement? task, TransferProgress? snapshot)
+    {
+        int? error = state == 6 && item.TryGetProperty("error", out var code) ? code.GetInt32() : null;
+        string status = TransferLabel(state, error);
         string device = $"设备 {id.Device}";
         var facts = transferFacts.Read(id.Key, id.Nonce, id.Direction, task, state, snapshot);
         string size = facts.Total is long total ? $"  ·  {SendSelection.Size(total)}" : "";
@@ -110,7 +123,7 @@ public sealed partial class MainWindow
                 bar.Visibility = Visibility.Visible;
                 bar.IsIndeterminate = false;
                 bar.Value = progress.Fraction;
-                detail.Text = $"{status}  ·  {progress.Fraction:P0}  ·  {SendSelection.Size(progress.Current)} / {SendSelection.Size(progress.Total)}  ·  任务 {id.Task}";
+                detail.Text = $"{status}  ·  {FormatProgress(progress)}  ·  任务 {id.Task}";
             }
             if (snapshot is { } progress) Update(progress);
             var transfer = new ActiveTransfer(id, button, Update);
@@ -130,12 +143,13 @@ public sealed partial class MainWindow
             };
         }
         else button.Visibility = Visibility.Collapsed;
+        UpdateQuickSend(id, state, error, snapshot);
     }
 
-    private async Task CancelTransfer(ActiveTransfer transfer, string title)
+    private async Task CancelTransfer(ActiveTransfer transfer, string title, XamlRoot? owner = null)
     {
         var id = transfer.Id;
-        if (!await Confirm("取消传输？", $"{title}\n将停止传输任务 {id.Task}。", "取消传输", Root.XamlRoot)) return;
+        if (!await Confirm("取消传输？", $"{title}\n将停止传输任务 {id.Task}。", "取消传输", owner ?? Root.XamlRoot)) return;
         if (taskDetails.GetValueOrDefault(id.Key) != transfer || !transfer.Cancel.IsEnabled) return;
         await LoadTasks();
         if (!transfer.Cancel.IsEnabled || !taskDetails.TryGetValue(id.Key, out var latest) || latest.Id != id || !latest.Cancel.IsEnabled)

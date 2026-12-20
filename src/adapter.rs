@@ -22,14 +22,14 @@ pub struct Profile {
 
 pub const PROFILES: [Profile; 2] = [
     Profile {
-        version: "6.0.0.39",
-        service: "4.1.1.726",
-        id: "pcmanager-6.0.0.39/v2",
-    },
-    Profile {
         version: "6.0.2.47",
         service: "4.1.1.870",
         id: "pcmanager-6.0.2.47/v2",
+    },
+    Profile {
+        version: "6.0.0.39",
+        service: "4.1.1.726",
+        id: "pcmanager-6.0.0.39/v2",
     },
 ];
 

@@ -81,7 +81,7 @@ public partial class App : Application
         var primary = AppInstance.FindOrRegisterForKey("HyperFluent.Desktop");
         if (!primary.IsCurrent)
         {
-            if (command is ["--send", ..]) AllowSetForegroundWindow(primary.ProcessId);
+            if (command is ["--send", ..] or ["--control-center"]) AllowSetForegroundWindow(primary.ProcessId);
             await primary.RedirectActivationToAsync(AppInstance.GetCurrent().GetActivatedEventArgs());
             Exit();
             return;

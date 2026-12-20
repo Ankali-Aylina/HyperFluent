@@ -2,12 +2,15 @@ using HyperFluent.Hardware;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using System.Text.Json;
+using Windows.Storage.Pickers;
 
 namespace HyperFluent.Desktop;
 
 public sealed partial class MainWindow
 {
-    private readonly IHardwarePlugin[] hardware;
+    private IHardwarePlugin[] hardware = [];
+    private readonly HardwarePluginCatalog pluginCatalog;
     private readonly StackPanel quickHardware = new() { Spacing = 8 };
 
     private async Task<List<(IHardwarePlugin Plugin, HardwareState? State, string? Error)>> ReadHardware(IHardwarePlugin? changed = null)
@@ -41,6 +44,7 @@ public sealed partial class MainWindow
         void Populate(StackPanel panel, bool overview)
         {
             panel.Children.Clear();
+            if (!overview) panel.Children.Add(HardwarePluginManager());
             foreach (var (plugin, state, error) in states)
             {
                 if (overview && (!plugin.ShowInOverview || state?.Choices.Count > 5)) continue;
@@ -66,6 +70,70 @@ public sealed partial class MainWindow
         if (quickWindow != null && quickFiles == null) Populate(quickHardware, quickPage == "home");
         if (changed != null && states.FirstOrDefault(item => item.Plugin == changed).State?.Current != requested)
             Show($"{changed.Name}未切换到所选值，请检查供电和厂商服务。", InfoBarSeverity.Warning);
+    }
+
+    private StackPanel HardwarePluginManager()
+    {
+        var panel = new StackPanel { Spacing = 8 };
+        panel.Children.Add(new TextBlock { Text = "机型插件", FontSize = 18, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+        panel.Children.Add(new TextBlock
+        {
+            Text = "可从 GitHub 下载插件 ZIP，或导入本地开发版本。启停和新插件会在下次启动 HyperFluent 后生效。",
+            TextWrapping = TextWrapping.Wrap,
+            Style = (Style)Root.Resources["Detail"]
+        });
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var import = new Button { Content = "导入插件" };
+        import.Click += async (_, _) => await ImportHardwarePlugin();
+        var folder = new Button { Content = "打开插件目录" };
+        folder.Click += (_, _) => OpenHardwarePluginDirectory();
+        actions.Children.Add(import);
+        actions.Children.Add(folder);
+        panel.Children.Add(actions);
+        foreach (var record in pluginCatalog.Records)
+        {
+            var toggle = new ToggleSwitch { Header = $"{record.Manifest.Name} · {record.Manifest.Version}", IsOn = record.Enabled };
+            toggle.Toggled += (_, _) =>
+            {
+                pluginCatalog.SetEnabled(record, toggle.IsOn);
+                Show("插件状态将在下次启动时生效。", InfoBarSeverity.Informational);
+            };
+            var description = record.Error ?? record.Manifest.Description;
+            panel.Children.Add(new StackPanel
+            {
+                Spacing = 2,
+                Children = { toggle, new TextBlock { Text = description, TextWrapping = TextWrapping.Wrap, Style = (Style)Root.Resources["Detail"] } }
+            });
+        }
+        return panel;
+    }
+
+    private async Task ImportHardwarePlugin()
+    {
+        var picker = new FileOpenPicker { FileTypeFilter = { ".zip", ".dll" } };
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, handle);
+        var file = await picker.PickSingleFileAsync();
+        if (file == null) return;
+        try
+        {
+            pluginCatalog.Import(file.Path);
+            Show("插件已导入。重启 HyperFluent 后会加载它。", InfoBarSeverity.Success);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException
+            or InvalidOperationException or JsonException)
+        {
+            Show($"插件导入失败：{error.Message}", InfoBarSeverity.Error);
+        }
+    }
+
+    private static void OpenHardwarePluginDirectory()
+    {
+        Directory.CreateDirectory(HardwarePluginCatalog.UserDirectory);
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+        {
+            FileName = HardwarePluginCatalog.UserDirectory,
+            UseShellExecute = true
+        });
     }
 
     private Grid HardwareSelector(IHardwarePlugin plugin, HardwareState state)

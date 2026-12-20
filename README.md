@@ -20,9 +20,11 @@
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.png">
   <img src="docs/images/home-light.png" width="100%" alt="HyperFluent 首页：管理手机和平板，拖放文件到小米互传，查看剪贴板和传输任务">
 </picture>
-<p align="center"><sub>HyperFluent 0.6.0 · WinUI 3 界面截图，设备与内容使用示例数据 · <a href="docs/images/home-light.png">浅色</a> / <a href="docs/images/home-dark.png">深色</a></sub></p>
+<p align="center"><sub>HyperFluent 0.6.1 · WinUI 3 界面截图，设备与内容使用示例数据 · <a href="docs/images/home-light.png">浅色</a> / <a href="docs/images/home-dark.png">深色</a></sub></p>
 
 **HyperFluent 是小米电脑管家的非官方 Windows 前端。** 它把常用的互联操作放进资源管理器、系统托盘和快捷键里。你可以保留原版管家，也可以只部署互联所需的原厂组件，日常使用无需打开原版主窗口。
+
+它也可以在非小米 Windows 11 电脑上使用。双向复制文字、文件互传等连接和传输仍由小米原厂组件负责，HyperFluent 负责提供更简洁的桌面入口。性能档位、键盘背光等本机控制通过独立的机型插件扩展，插件可以从 GitHub 下载，也可以由开发者本地构建后导入和启停，不需要把厂商适配写死在 HyperFluent 主程序中。
 
 ## 留在当前窗口，接着做事
 
@@ -52,7 +54,7 @@
       <h3>把常用操作放在手边</h3>
       <p>点「编辑」调整快捷功能，把剪贴板、妙享桌面或热点共享放到顺手的位置。右键互联快捷功能可直达对应设置。</p>
       <h3>按机型显示硬件控制</h3>
-      <p>支持的电脑可直接切换性能档位。硬件适配采用插件机制，已有 <a href="docs/hardware-plugins.md">ThinkBook 21LF 示例</a>。</p>
+      <p>支持的电脑可直接切换性能档位。硬件适配采用可导入的插件机制，当前随包提供已验证的 <a href="docs/hardware-plugins.md">ThinkBook 14 G6+ AHP（21LF）示例</a>，其他厂商可以独立开发和发布插件。</p>
     </td>
   </tr>
 </table>
@@ -64,14 +66,18 @@
 3. **连上第一台设备。** 按向导提示登录小米账号，打开首页的「全部设备」。想试试跨设备粘贴？在「工具 → 跨设备剪贴板」开启同步，先在手机上复制一段文字，再在电脑的记事本里按 <kbd>Alt</kbd> + <kbd>V</kbd>。
 
 > [!IMPORTANT]
-> 互联依赖小米原厂运行时，项目不附带小米安装包或驱动。推荐 **6.0.0.39**，**6.0.2.47** 仅部分验证。投屏和键鼠共享取决于设备、权限及驱动。上图的剪贴板小窗适用于独立互联；由原版管家负责互联时使用原版窗口。
+> 互联依赖小米原厂运行时，项目不附带小米安装包或驱动。默认推荐 **6.0.2.47**，**6.0.0.39** 仍可在高级选项中手动选择。投屏和键鼠共享取决于设备、权限及驱动。上图的剪贴板小窗适用于独立互联；由原版管家负责互联时使用原版窗口。
 
 <details>
 <summary><strong>常见问题</strong></summary>
 
 **非小米电脑可以用吗？**
 
-可以尝试独立部署。项目在非小米 Windows 11 电脑上实测过双向文本复制和文件互传。硬件控制按机型适配，不代表所有电脑都支持图中的性能档位。
+可以尝试独立部署。项目在非小米 Windows 11 电脑上实测过双向文本复制和文件互传。硬件控制按机型插件适配，不代表所有电脑都支持图中的性能档位。
+
+**如何添加自己的机型插件？**
+
+从 GitHub 下载包含 `plugin.json` 和 DLL 的插件 ZIP，在「性能与硬件」的「机型插件」区域导入。开发者可以参考 [插件开发文档](docs/hardware-plugins.md) 实现 `IHardwarePlugin`，把本地构建的 DLL 直接导入，或复制到用户插件目录后由 HyperFluent 扫描。插件可以单独启用或停用，状态在下次启动时生效。
 
 **需要另外安装 MIPCPlus 吗？**
 
@@ -89,7 +95,7 @@
 
 ## 开发与致谢
 
-界面使用 **WinUI 3**，**Rust** 核心负责组件校验、部署和服务管理。欢迎[报告问题](https://github.com/xiaobaiwud12/HyperFluent/issues)或贡献硬件适配。提交日志和截图前请隐去账号、设备名和个人路径。
+界面使用 **WinUI 3**，**Rust** 核心负责组件校验、部署和服务管理。硬件适配通过 `IHardwarePlugin` 扩展，插件可以独立发布、导入和管理。欢迎[报告问题](https://github.com/xiaobaiwud12/HyperFluent/issues)或贡献硬件适配。提交日志和截图前请隐去账号、设备名和个人路径。
 
 [构建与打包](docs/guide.md#环境与构建) · [硬件插件开发](docs/hardware-plugins.md) · [首次配置设计](docs/first-run.md) · [第三方声明](THIRD-PARTY.md)
 

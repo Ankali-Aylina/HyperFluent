@@ -6,7 +6,7 @@ namespace HyperFluent.Desktop;
 
 internal sealed class InstallerPackage : IDisposable
 {
-    private static string OfficialUrl => ManagerRuntime.Version == ManagerRuntime.AlternateVersion
+    private static string OfficialUrl => ManagerRuntime.Version == ManagerRuntime.DefaultVersion
         ? "https://cdn.cnbj1.fds.api.mi-img.com/ota-packages/GBkP_XiaomiPCManager_main_6.0.2.47_7b3e0968.exe"
         : "https://cdn.cnbj1.fds.api.mi-img.com/website-storage/P58_P59/APP/XiaomiPCManager/XiaomiPCManager.zip";
     private const long SizeLimit = 2L * 1024 * 1024 * 1024;
@@ -64,7 +64,7 @@ internal sealed class InstallerPackage : IDisposable
         bool keepTemporary = false;
         try
         {
-            bool direct = source == null && ManagerRuntime.Version == ManagerRuntime.AlternateVersion;
+            bool direct = source == null && OfficialUrl.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
             using (var archive = source == null
                 ? new FileStream(direct ? path : Path.Combine(directory.FullName, "download.zip"), FileMode.CreateNew, FileAccess.ReadWrite,
                     FileShare.None, 81920, direct ? FileOptions.Asynchronous : FileOptions.DeleteOnClose | FileOptions.Asynchronous)

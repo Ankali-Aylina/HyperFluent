@@ -1,0 +1,7 @@
+{
+  "id": "thinkbook-21lf",
+  "name": "Lenovo ThinkBook 21LF",
+  "version": "0.1.0",
+  "entryAssembly": "HyperFluent.ThinkBook.dll",
+  "description": "ThinkBook 14 G6+ AHP（21LF）的性能档位和键盘背光适配"
+}
