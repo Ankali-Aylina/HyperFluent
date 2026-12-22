@@ -83,7 +83,11 @@ public sealed partial class MainWindow
         AppWindow.Closing += (_, args) =>
         {
             args.Cancel = true;
-            if (!applying) Environment.Exit(1602);
+            if (!applying)
+            {
+                Environment.ExitCode = 1602;
+                Application.Current.Exit();
+            }
         };
         if (!silent)
         {

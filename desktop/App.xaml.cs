@@ -64,7 +64,7 @@ public partial class App : Application
                 }
                 catch (OperationCanceledException)
                 {
-                    Environment.Exit(1603);
+                    Environment.ExitCode = 1603;
                 }
             }
             Exit();
@@ -72,10 +72,13 @@ public partial class App : Application
         }
         if (command is ["--msi-uninstall", "2" or "3" or "4" or "5"])
         {
-            Environment.ExitCode = 1;
-            if (!Environment.UserInteractive) Environment.Exit(1603);
-            window = new MainWindow(uninstalling: true);
-            Environment.Exit(await window.CompleteUninstall(command[1] == "2"));
+            Environment.ExitCode = 1603;
+            if (Environment.UserInteractive)
+            {
+                window = new MainWindow(uninstalling: true);
+                Environment.ExitCode = await window.CompleteUninstall(command[1] == "2");
+            }
+            Exit();
             return;
         }
         var primary = AppInstance.FindOrRegisterForKey("HyperFluent.Desktop");
