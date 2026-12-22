@@ -2,7 +2,7 @@
 
 [返回项目首页](../README.md) · [下载最新版](https://github.com/xiaobaiwud12/HyperFluent/releases/latest)
 
-HyperFluent 是独立的 Windows 桌面入口，用 WinUI 3 和 Rust 核心连接本机已验证的小米电脑管家运行时。当前桌面版本为 **0.6.3**，默认使用 **小米电脑管家 6.0.2.47**，可选 6.0.0.39（部分实机验证）。仓库不分发小米安装包或二进制文件。性能档位和厂商硬件控制通过可独立导入的机型插件提供。
+HyperFluent 是独立的 Windows 桌面入口，用 WinUI 3 和 Rust 核心连接本机已验证的小米电脑管家运行时。当前桌面版本为 **0.6.4**，默认使用 **小米电脑管家 6.0.2.47**，可选 6.0.0.39（部分实机验证）。仓库不分发小米安装包或二进制文件。性能档位和厂商硬件控制通过可独立导入的机型插件提供。
 
 ## 安装与更新
 
@@ -131,10 +131,10 @@ Windows x64 可用 MSI 安装到 `%ProgramFiles%\HyperFluent\App`，从开始菜
 
 | 目录 | 内容 |
 | --- | --- |
-| `desktop/` | WinUI 3 桌面应用（0.6.3，非打包，x64） |
+| `desktop/` | WinUI 3 桌面应用（0.6.4，非打包，x64） |
 | `hardware/`、`plugins/` | 硬件插件契约与 ThinkBook 21LF 适配 |
 | `midrop/` | 独立 MiDropExt 的构建脚本和 HyperFluent 转发程序 |
-| `src/` | Rust 核心 `hyperfluent-core.exe`（0.6.3），负责校验、部署、进程、服务和键鼠、投屏、摄像头驱动管理 |
+| `src/` | Rust 核心 `hyperfluent-core.exe`（0.6.4），负责校验、部署、进程、服务和键鼠、投屏、摄像头驱动管理 |
 | `cli/` | 诊断 CLI（0.1.0）：仅提供 `inspect`、`stage`、`component` |
 | `docs/` | 首次配置、硬件插件和 MIPCPlus 集成说明 |
 
@@ -150,11 +150,11 @@ Windows x64 可用 MSI 安装到 `%ProgramFiles%\HyperFluent\App`，从开始菜
 dotnet build .\desktop\HyperFluent.Desktop.csproj -c Release
 ```
 
-在 PowerShell 7 中执行 `.\publish.ps1` 生成 `release/HyperFluent-0.6.3-win-x64.zip` 和同名 MSI。首次构建需要 Git 和网络，WiX 5 通过 NuGet 还原。已有同名输出时，请用 `-Destination` 指向新目录。发布包附带独立扩展的对应源码。仅重新打包 MSI 时，运行 `.\installer\Build.ps1 -AppFolder <未运行过的发布目录>`。
+在 PowerShell 7 中执行 `.\publish.ps1` 生成 `release/HyperFluent-0.6.4-win-x64.zip` 和同名 MSI。首次构建需要 Git 和网络，WiX 5 通过 NuGet 还原。已有同名输出时，请用 `-Destination` 指向新目录。发布包附带独立扩展的对应源码。仅重新打包 MSI 时，运行 `.\installer\Build.ps1 -AppFolder <未运行过的发布目录>`。
 
-对本机生成的可信发布包，在 PowerShell 7.3 或以上运行 `.\installer\VerifyLayout.ps1 -Zip .\release\HyperFluent-0.6.3-win-x64.zip -Destination .\.local\layout063`。脚本用同名 MSI 做管理提取，逐文件比较应用目录的相对路径、大小和内容，不安装到系统。请指定未使用的目录；映像和日志保留供复查。此检查不替代安装、升级、修复和卸载验收。
+对本机生成的可信发布包，在 PowerShell 7.3 或以上运行 `.\installer\VerifyLayout.ps1 -Zip .\release\HyperFluent-0.6.4-win-x64.zip -Destination .\.local\layout064`。脚本用同名 MSI 做管理提取，逐文件比较应用目录的相对路径、大小和内容，不安装到系统。请指定未使用的目录；映像和日志保留供复查。此检查不替代安装、升级、修复和卸载验收。
 
-本体实装后可在启动应用前运行 `.\installer\VerifyLayout.ps1 -Zip .\release\HyperFluent-0.6.3-win-x64.zip -Installed`，只读比较 `%ProgramFiles%\HyperFluent\App` 和对应 ZIP，不检查或修改小米运行时。
+本体实装后可在启动应用前运行 `.\installer\VerifyLayout.ps1 -Zip .\release\HyperFluent-0.6.4-win-x64.zip -Installed`，只读比较 `%ProgramFiles%\HyperFluent\App` 和对应 ZIP，不检查或修改小米运行时。
 
 应用、剪贴板与互传的 ICO 和 PNG 已随源码提供。修改 SVG 后，使用 Node.js 和 `@resvg/resvg-js@2.6.2` 执行 `node desktop/Assets/render-icons.cjs` 重新生成，不是发布依赖。
 
