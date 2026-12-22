@@ -264,6 +264,19 @@ pub fn deploy_services(
     finish_staging(&staging, result)
 }
 
+pub(crate) fn check_service_runtime(files: &[String], system: &Path) -> Result<()> {
+    for library in ["msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"] {
+        let shared = format!(r"MiSmartShare\{library}");
+        let bundled = files.iter().any(|name| name.eq_ignore_ascii_case(library))
+            && files.iter().any(|name| name.eq_ignore_ascii_case(&shared));
+        ensure!(
+            bundled || system.join(library).is_file(),
+            "小米互联服务缺少 {library}。请先安装 Microsoft Visual C++ v14 运行库（x64），再重新部署。"
+        );
+    }
+    Ok(())
+}
+
 pub fn deploy(
     profile: Profile,
     input: &mut File,
@@ -275,6 +288,13 @@ pub fn deploy(
         "此运行时版本仅支持清单查看"
     );
     ensure!(!root.try_exists()?, "目标版本已经存在，保留原有文件");
+    let main = installer
+        .manifest
+        .packages
+        .iter()
+        .find(|item| item.name == "main")
+        .context("清单缺少 main")?;
+    check_service_runtime(&main.files, &system_directory()?)?;
     let parent = root.parent().context("运行时目录无效")?;
     fs::create_dir_all(parent).context("写入 Program Files 需要管理员权限")?;
     let pending = parent.join(format!(".installing-{}", std::process::id()));

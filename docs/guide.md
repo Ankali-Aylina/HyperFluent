@@ -190,6 +190,8 @@ dotnet build .\cli\HyperFluent.csproj -c Release
 
 1. 全新配置时，在向导「运行时来源」选择版本，从小米服务器下载 [6.0.0.39 ZIP](https://www.mi.com/service/notebook/drivers/TM2429) 或 [6.0.2.47 EXE](https://cdn.cnbj1.fds.api.mi-img.com/ota-packages/GBkP_XiaomiPCManager_main_6.0.2.47_7b3e0968.exe)，或选择原始 EXE、包含单个 EXE 的 ZIP。优先列出已下载的原包，以及应用目录和系统下载目录顶层文件名含 `XiaomiPCManager` 的候选文件。「浏览本地文件」可选择其他位置。应用先调用核心 `inspect`，只接受签名组织、所选版本 与适配层均匹配的安装包。
 2. 向导全新部署时，确认后由 UAC 提权执行 `setup`，检查已有安装与服务冲突。核心校验安装包和清单，从 `main` 和 `shellExt` 解出运行时，核对清单文件、核心文件签名及客户端版本，再写入 `C:\Program Files\HyperFluent\Runtime\<所选版本>`。不会运行原始安装程序或覆盖现有托管目录。已有托管运行时可复用，并启用未就绪的服务。「组件」页单独导入使用 `deploy`，不注册服务。
+
+   6.0.0.39 的互联服务依赖系统的 [Microsoft Visual C++ v14 运行库（x64）](https://aka.ms/vc14/vc_redist.x64.exe)。如果提示缺少 MSVCP140 或 VCRUNTIME140，请先安装微软运行库，再用同一份原包继续。6.0.2.47 的对应目录已自带这些文件；无需为此重装管家。
    - 独立部署时，账号服务和设备服务可分别勾选。仅小米互传预设默认不选账号服务。若本机 TM 型号在原包支持清单中且设备服务未注册，默认勾选用于性能档位的 `MiDeviceService`。核心从同一原包的 `dependences\MiService2_Setup.exe` 提取所选服务，核对签名和版本，先启动所选服务，再注册并启动六项互联服务。接管和共存模式不补装原厂服务。
    - 「安装确认」自动检查驱动，预选明确开启的功能所缺的驱动，可取消。键鼠共享、镜像与扩展、摄像头协同共用虚拟总线；投屏和摄像头各需额外的驱动包。重新检查会按当前功能选择重新预选。
 3. 连接时，若 `C:\Program Files\MI\XiaomiPCManager\<所选版本>\XiaomiPCManager.exe` 存在就选用官方目录，否则选用托管目录；选定目录必须通过核心 `verify`，验证失败不会回退到另一目录。

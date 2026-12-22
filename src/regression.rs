@@ -60,6 +60,19 @@ fn installer_requires_expected_product_records_and_components() {
 }
 
 #[test]
+fn service_runtime_is_needed_in_both_executable_directories() {
+    let mut files = Vec::new();
+    let absent = std::env::temp_dir().join(format!("hf-no-crt-{}", std::process::id()));
+    for name in ["msvcp140.dll", "VCRUNTIME140.dll", "vcruntime140_1.dll"] {
+        files.push(name.to_owned());
+        let error = stage::check_service_runtime(&files, &absent).unwrap_err();
+        assert!(error.to_string().contains(&name.to_ascii_lowercase()));
+        files.push(format!(r"MiSmartShare\{name}"));
+    }
+    stage::check_service_runtime(&files, &absent).unwrap();
+}
+
+#[test]
 fn reject_invalid_driver_plan_before_touching_windows() {
     for groups in [
         vec!["unknown"],
