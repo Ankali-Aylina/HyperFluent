@@ -145,11 +145,12 @@ public sealed partial class MainWindow
         quickAnchor = anchor;
         var point = anchor ?? System.Windows.Forms.Cursor.Position;
         var display = DisplayArea.GetFromPoint(new PointInt32(point.X, point.Y), DisplayAreaFallback.Nearest);
-        current.AppWindow.Move(new PointInt32(display.WorkArea.X, display.WorkArea.Y));
+        var monitor = display.OuterBounds;
+        current.AppWindow.Move(new PointInt32(monitor.X, monitor.Y));
         double scale = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(current)) / 96.0;
         int Pixels(int dips) => (int)Math.Round(dips * scale, MidpointRounding.AwayFromZero);
         int margin = selection == null ? Pixels(20) : 16;
-        var bounds = TrayPanelPlacement.Bounds(display.OuterBounds, display.WorkArea, anchor,
+        var bounds = TrayPanelPlacement.Bounds(monitor, display.WorkArea, anchor,
             Pixels(selection == null ? 328 : 450), Pixels(selection == null ? 568 : 460), margin);
         presenter.PreferredMinimumWidth = bounds.Width;
         current.AppWindow.MoveAndResize(bounds);
