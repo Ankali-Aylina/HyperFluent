@@ -6,9 +6,7 @@ namespace HyperFluent.Desktop;
 
 internal sealed class InstallerPackage : IDisposable
 {
-    private static string OfficialUrl => ManagerRuntime.Version == ManagerRuntime.DefaultVersion
-        ? "https://cdn.cnbj1.fds.api.mi-img.com/ota-packages/GBkP_XiaomiPCManager_main_6.0.2.47_7b3e0968.exe"
-        : "https://cdn.cnbj1.fds.api.mi-img.com/website-storage/P58_P59/APP/XiaomiPCManager/XiaomiPCManager.zip";
+    private static string OfficialUrl => RuntimeProfile.For(ManagerRuntime.Version).Download;
     private const long SizeLimit = 2L * 1024 * 1024 * 1024;
     private static readonly HttpClient Client = new(new HttpClientHandler { AllowAutoRedirect = false });
     internal static string CachePath => InstallerCache.Location(ManagerRuntime.Version);

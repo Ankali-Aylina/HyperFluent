@@ -1,0 +1,22 @@
+[
+  {
+    "version": "6.0.2.47",
+    "tier": "primary",
+    "id": "pcmanager-6.0.2.47/v2",
+    "service": "4.1.1.870",
+    "download": "https://cdn.cnbj1.fds.api.mi-img.com/ota-packages/GBkP_XiaomiPCManager_main_6.0.2.47_7b3e0968.exe",
+    "modernTm2431": true,
+    "mainFiles": 2720,
+    "models": 28
+  },
+  {
+    "version": "6.0.0.39",
+    "tier": "compatible",
+    "id": "pcmanager-6.0.0.39/v2",
+    "service": "4.1.1.726",
+    "download": "https://cdn.cnbj1.fds.api.mi-img.com/website-storage/P58_P59/APP/XiaomiPCManager/XiaomiPCManager.zip",
+    "modernTm2431": false,
+    "mainFiles": 2707,
+    "models": 5
+  }
+]

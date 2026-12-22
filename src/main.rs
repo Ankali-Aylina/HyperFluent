@@ -4,6 +4,8 @@ mod drivers;
 mod installer;
 mod logs;
 mod progress;
+#[cfg(test)]
+mod regression;
 mod runtime;
 mod services;
 mod stage;
@@ -35,7 +37,7 @@ fn run() -> Result<()> {
             adapter::profile(version).context("未适配的运行时版本")?,
             rest,
         ),
-        rest => (adapter::PROFILES[0], rest),
+        rest => (adapter::primary(), rest),
     };
     if let [command, action, pid] = args
         && command == "lan"

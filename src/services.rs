@@ -240,6 +240,22 @@ fn matches_path(command: &str, path: &Path) -> bool {
             })
 }
 
+#[test]
+fn service_ownership_requires_the_exact_managed_executable() {
+    let managed = Path::new(r"C:\Program Files\HyperFluent\Runtime\A\svc.exe");
+    assert!(matches_path(r#""C:\Program Files\HYPERFLUENT\Runtime\A\svc.exe" /service"#, managed));
+    assert!(matches_path(managed.to_str().unwrap(), managed));
+    for command in [
+        r"C:\Program Files\MI\XiaomiPCManager\A\svc.exe",
+        r"C:\Program Files\HyperFluent\Runtime\B\svc.exe",
+        r#""C:\Program Files\HyperFluent\Runtime\A\svc.exe".bak"#,
+    ] {
+        assert!(!matches_path(command, managed));
+    }
+    assert!(INTERCONNECT.iter().all(|name| !protected(name)));
+    assert!(protected("MiService") && protected("MiDeviceService"));
+}
+
 fn connect() -> Result<Handle> {
     let scm = unsafe { OpenSCManagerW(null(), null(), SC_MANAGER_CONNECT) };
     if scm.is_null() {
@@ -321,7 +337,7 @@ pub(crate) const INTERCONNECT: [&str; 6] = [
 
 pub fn check_new_install() -> Result<()> {
     let official = runtime::program_files()?.join("MI").join("XiaomiPCManager");
-    for profile in crate::adapter::PROFILES {
+    for &profile in crate::adapter::PROFILES.iter() {
         ensure!(
             !official
                 .join(profile.version)

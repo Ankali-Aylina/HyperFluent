@@ -12,6 +12,7 @@
     <a href="https://github.com/xiaobaiwud12/HyperFluent/releases/latest"><strong>下载 MSI 或 ZIP</strong></a>　·　
     <a href="#快速开始">快速开始</a>　·　
     <a href="docs/guide.md">使用手册</a>　·　
+    <a href="docs/compatibility.md">兼容性</a>　·　
     <a href="docs/hardware-plugins.md">机型插件</a>　·　
     <a href="https://github.com/xiaobaiwud12/HyperFluent/issues/new/choose">提交反馈</a>　·　
     <a href="CONTRIBUTING.md">参与贡献</a>

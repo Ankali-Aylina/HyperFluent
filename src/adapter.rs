@@ -1,7 +1,8 @@
 use crate::installer::Installer;
 use anyhow::{Context, Result, ensure};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
+use std::sync::LazyLock;
 
 #[derive(Serialize)]
 pub struct Component {
@@ -13,28 +14,31 @@ pub struct Component {
 }
 
 const VERSION_DIR: &str = r"${defaultInstallDir}\${productVersion}";
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Deserialize)]
 pub struct Profile {
     pub version: &'static str,
     pub service: &'static str,
     pub id: &'static str,
+    pub tier: &'static str,
 }
 
-pub const PROFILES: [Profile; 2] = [
-    Profile {
-        version: "6.0.2.47",
-        service: "4.1.1.870",
-        id: "pcmanager-6.0.2.47/v2",
-    },
-    Profile {
-        version: "6.0.0.39",
-        service: "4.1.1.726",
-        id: "pcmanager-6.0.0.39/v2",
-    },
-];
+pub static PROFILES: LazyLock<Vec<Profile>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../compatibility/runtimes.json"))
+        .expect("invalid embedded runtime catalog")
+});
+
+pub fn primary() -> Profile {
+    *PROFILES
+        .iter()
+        .find(|item| item.tier == "primary")
+        .expect("missing primary runtime")
+}
 
 pub fn profile(version: &str) -> Option<Profile> {
-    PROFILES.into_iter().find(|item| item.version == version)
+    PROFILES
+        .iter()
+        .copied()
+        .find(|item| item.version == version)
 }
 
 pub fn components(installer: &Installer) -> Result<Vec<Component>> {

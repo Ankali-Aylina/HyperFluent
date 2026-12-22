@@ -22,11 +22,13 @@ internal sealed class XiaomiModes(ManagerRuntime manager) : IHardwarePlugin
     internal static string? DetectModel()
     {
         using var bios = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\BIOS");
-        return new[] { "BaseBoardProduct", "SystemSKU", "SystemProductName" }
-            .Select(key => bios?.GetValue(key)).OfType<string>()
-            .Select(value => Regex.Match(value.ToUpperInvariant(), @"(?<![A-Z0-9])TM\d{4}(?![A-Z0-9])").Value)
-            .FirstOrDefault(code => code.Length != 0);
+        return ModelFrom(new[] { "BaseBoardProduct", "SystemSKU", "SystemProductName" }
+            .Select(key => bios?.GetValue(key)).OfType<string>());
     }
+
+    internal static string? ModelFrom(IEnumerable<string> fields) =>
+        fields.Select(value => Regex.Match(value.ToUpperInvariant(), @"(?<![A-Z0-9])TM\d{4}(?![A-Z0-9])").Value)
+            .FirstOrDefault(code => code.Length != 0);
 
     internal static async Task<int> ReadModeAsync(ManagerRuntime manager)
     {
@@ -61,7 +63,7 @@ internal sealed class XiaomiModes(ManagerRuntime manager) : IHardwarePlugin
     {
         "TM2429" or "TM2430" => ModeGroup.P58,
         "TM2409" or "TM2411" or "TM2424" or "TM2425" or "TM2426" or "TM2427" or "TM2428" => ModeGroup.Modern,
-        "TM2431" when ManagerRuntime.Version == ManagerRuntime.DefaultVersion => ModeGroup.Modern,
+        "TM2431" when RuntimeProfile.For(ManagerRuntime.Version).ModernTm2431 => ModeGroup.Modern,
         _ when modern => ModeGroup.Modern,
         "TM2420" or "TM2421" => ModeGroup.M59A2,
         "TM2422" or "TM2423" => ModeGroup.M54,

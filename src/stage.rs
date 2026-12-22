@@ -359,6 +359,32 @@ fn generated_data(path: &Path) -> bool {
         })
 }
 
+#[test]
+fn removal_preserves_modified_files_and_unknown_account_data() -> Result<()> {
+    let root = std::env::temp_dir().join(format!("hf-cleanup-{}", std::process::id()));
+    fs::create_dir(&root)?;
+    let installed = root.join("installed");
+    let original = root.join("original");
+    for directory in [&installed, &original] {
+        fs::create_dir(directory)?;
+        fs::write(directory.join("same"), b"original")?;
+        fs::write(directory.join("edited"), b"original")?;
+    }
+    fs::write(installed.join("edited"), b"modified")?;
+    fs::write(installed.join("extra"), b"user")?;
+    let mut matched = Vec::new();
+    let mut kept = Vec::new();
+    compare_directory(&installed, &original, Path::new(""), &mut matched, &mut kept, &mut Vec::new())?;
+    finish_staging(&root, Ok(()))?;
+    kept.sort();
+    assert_eq!(matched, [PathBuf::from("same")]);
+    assert_eq!(kept, [PathBuf::from("edited"), PathBuf::from("extra")]);
+    assert!(generated_data(Path::new(r"MiService\Icon\12345678-1234-1234-1234-123456789abc.jpg")));
+    assert!(!generated_data(Path::new(r"MiService\Icon\other.jpg")));
+    assert!(!generated_data(Path::new(r"MiService\Logs\user.txt")));
+    Ok(())
+}
+
 fn same_file(current: &Path, original: &Path) -> Result<bool> {
     let mut installed = File::options().read(true).share_mode(1).open(current)?;
     let mut source = File::open(original)?;

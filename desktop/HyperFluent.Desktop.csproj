@@ -20,6 +20,7 @@
     <CargoFlags Condition="'$(Configuration)' == 'Release'">--release</CargoFlags>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../compatibility/runtimes.json" LogicalName="HyperFluent.runtimes.json" />
     <Content Include="Assets\HyperFluent.ico;Assets\HyperFluent.png;Assets\Clipboard.ico" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\Icons\*.svg;Assets\Icons\Fluent-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../hardware/HyperFluent.Hardware.csproj" />
