@@ -95,19 +95,28 @@ fn run() -> Result<()> {
         );
         return Ok(());
     }
-    let with_account =
-        matches!(args, [command, _, option, ..] if command == "setup" && option == "--account");
-    let groups = match args {
-        [command, _, groups @ ..] if command == "setup" || command == "setup-drivers" => {
-            let groups = if with_account { &groups[1..] } else { groups };
-            ensure!(command == "setup" || !groups.is_empty(), "请选择驱动组");
-            drivers::check_plan(profile, groups)?;
-            groups
-        }
-        _ => &[][..],
-    };
+    let mut with_account = false;
+    let mut device_model = None;
+    let mut groups = &[][..];
     let (path, request) = match args {
-        [command, path, ..] if command == "setup" || command == "setup-drivers" => (path, None),
+        [command, path, options @ ..] if command == "setup" => {
+            with_account = options.first().is_some_and(|option| option == "--account");
+            let rest = &options[usize::from(with_account)..];
+            device_model = rest
+                .first()
+                .and_then(|option| option.strip_prefix("--device-service="));
+            groups = &rest[usize::from(device_model.is_some())..];
+            (path, None)
+        }
+        [command, path, drivers @ ..] if command == "setup-drivers" => {
+            ensure!(!drivers.is_empty(), "请选择驱动组");
+            groups = drivers;
+            (path, None)
+        }
+        [command, path, model] if command == "deploy-device" => {
+            device_model = Some(model.as_str());
+            (path, None)
+        }
         [command, path]
             if matches!(
                 command.as_str(),
@@ -123,22 +132,33 @@ fn run() -> Result<()> {
         }
         [command, path, output, ids @ ..] if command == "stage" => (path, Some((output, ids))),
         _ => bail!(
-            "hyperfluent-core [--runtime <版本>] inspect <exe> | stage <exe> <新目录> <组件...> | deploy <exe> | setup <exe> [--account] [驱动组...] | setup-drivers <exe> <驱动组...> | deploy-account <exe> | verify <版本目录> | uninstall-preview <exe> | uninstall <exe> | services <操作> [名称...] | lan status/apply/restore | lan recover <pid> | direct status/enable/remove | (pad-drivers|cast-drivers|camera-drivers) status/install <exe>/remove | clients status/register/remove"
+            "hyperfluent-core [--runtime <版本>] inspect <exe> | stage <exe> <新目录> <组件...> | deploy <exe> | setup <exe> [--account] [--device-service=TMxxxx] [驱动组...] | setup-drivers <exe> <驱动组...> | deploy-account <exe> | deploy-device <exe> <TMxxxx> | verify <版本目录> | uninstall-preview <exe> | uninstall <exe> | services <操作> [名称...] | lan status/apply/restore | lan recover <pid> | direct status/enable/remove | (pad-drivers|cast-drivers|camera-drivers) status/install <exe>/remove | clients status/register/remove"
         ),
     };
+    if !groups.is_empty() {
+        drivers::check_plan(profile, groups)?;
+    }
+    let with_device = device_model.is_some();
     progress::begin(match args[0].as_str() {
-        "setup" => 5 + 2 * usize::from(with_account) + services::INTERCONNECT.len() + groups.len(),
+        "setup" => {
+            5 + usize::from(with_account || with_device)
+                + usize::from(with_account)
+                + usize::from(with_device)
+                + services::INTERCONNECT.len()
+                + groups.len()
+        }
         "setup-drivers" => 3 + groups.len(),
         "deploy" => 5,
         "uninstall-full" => 15 + services::SERVICES.len(),
         "deploy-account" => 4,
+        "deploy-device" => 5,
         _ => 3,
     });
     progress::next("验证安装包数字签名和小米发布者");
     let (mut file, publisher) = trust::open_verified(Path::new(path))?;
     progress::next("读取安装包版本和归档目录");
     let installer = installer::parse(&mut file).context("无法读取小米电脑管家安装包")?;
-    progress::next("核对互联、账号和右键扩展组件清单");
+    progress::next("核对互联、服务和右键扩展组件清单");
     let components = adapter::components(&installer)?;
     if !matches!(args[0].as_str(), "inspect" | "stage") {
         ensure!(
@@ -146,6 +166,17 @@ fn run() -> Result<()> {
             "安装包与所选版本 {} 不一致",
             profile.version
         );
+    }
+    if let Some(model) = device_model {
+        ensure!(
+            installer
+                .manifest
+                .models
+                .as_ref()
+                .is_some_and(|models| models.iter().any(|item| item.eq_ignore_ascii_case(model))),
+            "此安装包的支持机型列表不包含 {model}，未安装小米设备服务"
+        );
+        services::require_missing("MiDeviceService")?;
     }
     if matches!(
         args[0].as_str(),
@@ -161,14 +192,26 @@ fn run() -> Result<()> {
         progress::next("检查已有安装及同名服务冲突");
         services::check_new_install()?;
         if with_account {
-            services::check_new_account()?;
+            services::require_missing("MiService")?;
         }
         progress::next("解压小米电脑管家主程序和互联组件");
         stage::deploy(profile, &mut file, &installer, &runtime::managed(profile)?)?;
+    }
+    if with_account || with_device || args[0] == "deploy-account" {
+        progress::next("提取并验证小米服务安装包 MiService2_Setup.exe");
+        stage::deploy_services(
+            profile,
+            &mut file,
+            &installer,
+            &runtime::managed(profile)?,
+            with_account || args[0] == "deploy-account",
+            with_device,
+        )?;
         if with_account {
-            progress::next("提取并验证小米账号组件");
-            stage::deploy_account(profile, &mut file, &installer, &runtime::managed(profile)?)?;
             services::run(profile, "start", &["MiService".to_owned()])?;
+        }
+        if with_device {
+            services::run(profile, "start", &["MiDeviceService".to_owned()])?;
         }
     }
     if matches!(args[0].as_str(), "setup" | "setup-drivers") {
@@ -186,10 +229,6 @@ fn run() -> Result<()> {
             std::process::exit(3010);
         }
         return Ok(());
-    }
-    if args[0] == "deploy-account" {
-        progress::next("提取并验证小米账号组件");
-        stage::deploy_account(profile, &mut file, &installer, &runtime::managed(profile)?)?;
     }
     if let Some((output, ids)) = request {
         stage::extract(&mut file, &installer, &components, ids, Path::new(output))?;

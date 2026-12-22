@@ -14,8 +14,12 @@ use windows_sys::Win32::System::Services::*;
 pub mod lan;
 
 pub(crate) const SERVICES: &[(&str, &str)] = &[
-    ("XiaomiService", "XiaomiService.exe"),
     ("MiService", r"MiService\MiService.exe"),
+    (
+        "MiDeviceService",
+        r"MiService\MiDeviceService\MiDeviceService.exe",
+    ),
+    ("XiaomiService", "XiaomiService.exe"),
     ("MAFSvr", r"MiSmartShare\MAFSvr.exe"),
     ("micont_service", r"MiSmartShare\micont_service.exe"),
     ("DistributedService", r"MiSmartShare\DistributedService.exe"),
@@ -23,6 +27,10 @@ pub(crate) const SERVICES: &[(&str, &str)] = &[
     ("dist_service", r"MiSmartShare\dist_service.exe"),
     ("MiPlayCastService", r"MiSmartShare\MiPlayCastService.exe"),
 ];
+
+fn protected(name: &str) -> bool {
+    matches!(name, "MiService" | "MiDeviceService")
+}
 
 struct Handle(SC_HANDLE);
 
@@ -124,8 +132,8 @@ impl Handle {
 
     fn apply(&self, name: &str, path: &Path, action: &str) -> Result<()> {
         let access = match action {
-            "start" if name == "MiService" => SERVICE_START,
-            "remove" if name == "MiService" => 0x10000,
+            "start" if protected(name) => SERVICE_START,
+            "remove" if protected(name) => 0x10000,
             "start" => SERVICE_START | SERVICE_CHANGE_CONFIG,
             "automatic" | "manual" => SERVICE_CHANGE_CONFIG,
             "stop" => SERVICE_STOP,
@@ -142,10 +150,10 @@ impl Handle {
         if installing {
             let status = Command::new(path)
                 .current_dir(path.parent().unwrap())
-                .arg(if name == "MiPlayCastService" {
-                    "install"
-                } else {
-                    "/service"
+                .arg(match name {
+                    "MiPlayCastService" => "install",
+                    "MiDeviceService" => "/Service",
+                    _ => "/service",
                 })
                 .status()?;
             ensure!(status.success(), "官方注册程序返回 {status}");
@@ -158,10 +166,10 @@ impl Handle {
         let start_type = service
             .owned_start_type(path)?
             .context("同名服务属于其他安装")?;
-        if name == "MiService" && action == "remove" {
+        if protected(name) && action == "remove" {
             return check(unsafe { DeleteService(service.0) });
         }
-        if (installing && name != "MiService") || matches!(action, "automatic" | "manual") {
+        if (installing && !protected(name)) || matches!(action, "automatic" | "manual") {
             let mode = if action == "automatic" {
                 SERVICE_AUTO_START
             } else {
@@ -193,7 +201,14 @@ impl Handle {
             if state == SERVICE_STOPPED {
                 check(unsafe { StartServiceW(service.0, 0, null()) })?;
             }
-            return service.wait(SERVICE_RUNNING);
+            service.wait(SERVICE_RUNNING)?;
+            if name == "MiDeviceService" {
+                ensure!(
+                    service.owned_start_type(path)? == Some(SERVICE_AUTO_START),
+                    "小米设备服务未按原厂设置自动启动"
+                );
+            }
+            return Ok(());
         }
         if state != SERVICE_STOPPED && state != SERVICE_STOP_PENDING {
             check(unsafe {
@@ -231,13 +246,16 @@ fn connect() -> Result<Handle> {
     Ok(Handle(scm))
 }
 
-pub fn owns_account(root: &Path) -> Result<bool> {
-    let Some(service) = connect()?.open("MiService", 0)? else {
+pub fn owns(root: &Path, name: &str) -> Result<bool> {
+    let Some(service) = connect()?.open(name, 0)? else {
         return Ok(false);
     };
-    Ok(service
-        .owned_start_type(&root.join(r"MiService\MiService.exe"))?
-        .is_some())
+    let member = SERVICES
+        .iter()
+        .find(|item| item.0 == name)
+        .context("未知服务")?
+        .1;
+    Ok(service.owned_start_type(&root.join(member))?.is_some())
 }
 
 pub fn remove_owned(profile: Profile, root: &Path) -> Result<bool> {
@@ -265,7 +283,7 @@ pub fn remove_owned(profile: Profile, root: &Path) -> Result<bool> {
             }
             pending = true;
         }
-        if name == "MiService" && service.state()? != SERVICE_STOPPED {
+        if protected(name) && service.state()? != SERVICE_STOPPED {
             pending = true;
         }
     }
@@ -323,11 +341,8 @@ pub fn check_new_install() -> Result<()> {
     Ok(())
 }
 
-pub fn check_new_account() -> Result<()> {
-    ensure!(
-        connect()?.open("MiService", 0)?.is_none(),
-        "已存在 MiService"
-    );
+pub fn require_missing(name: &str) -> Result<()> {
+    ensure!(connect()?.open(name, 0)?.is_none(), "已存在 {name}，未覆盖");
     Ok(())
 }
 
@@ -353,8 +368,8 @@ pub fn run(profile: Profile, action: &str, targets: &[String]) -> Result<()> {
         for &(name, member) in SERVICES {
             if targets.iter().any(|target| target == name) {
                 ensure!(
-                    name != "MiService" || matches!(action, "start" | "remove"),
-                    "MiService 由原厂保护，只支持启动和移除注册"
+                    !protected(name) || matches!(action, "start" | "remove"),
+                    "{name} 由原厂保护，只支持启动和移除注册"
                 );
                 let path = root.join(member);
                 if let Some(service) = manager.open(name, 0)? {

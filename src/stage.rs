@@ -168,11 +168,31 @@ pub(crate) fn unpack(
     Ok(())
 }
 
-pub fn deploy_account(
+fn merge_services(files: &Path, target: &Path) -> Result<()> {
+    let entries = fs::read_dir(files)?.collect::<io::Result<Vec<_>>>()?;
+    for (index, entry) in entries.iter().enumerate() {
+        let destination = target.join(entry.file_name());
+        if let Err(error) = move_file(&entry.path(), Some(&destination), 0) {
+            let mut failure = error.context(format!("无法补装 {}", destination.display()));
+            for installed in entries[..index].iter().rev() {
+                let path = target.join(installed.file_name());
+                if let Err(rollback) = move_file(&path, Some(&installed.path()), 0) {
+                    failure = failure.context(format!("无法回退 {}：{rollback:#}", path.display()));
+                }
+            }
+            return Err(failure);
+        }
+    }
+    Ok(())
+}
+
+pub fn deploy_services(
     profile: Profile,
     input: &mut File,
     installer: &Installer,
     root: &Path,
+    account: bool,
+    device: bool,
 ) -> Result<()> {
     ensure!(
         installer.manifest.product_version == profile.version,
@@ -180,8 +200,26 @@ pub fn deploy_account(
     );
     crate::runtime::verify(profile, root)?;
     let target = root.join("MiService");
-    ensure!(!target.try_exists()?, "账号服务目录已存在");
-    let staging = root.join(format!(".account-{}", std::process::id()));
+    let existing = target.try_exists()?;
+    if existing {
+        ensure!(
+            fs::symlink_metadata(&target)?.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT == 0,
+            "小米服务目录已重定向"
+        );
+        if account {
+            for entry in fs::read_dir(&target)? {
+                ensure!(
+                    entry?.file_name() == "MiDeviceService",
+                    "账号服务目录中已有文件，未覆盖"
+                );
+            }
+        }
+        ensure!(
+            !device || !target.join("MiDeviceService").try_exists()?,
+            "设备服务目录已存在"
+        );
+    }
+    let staging = root.join(format!(".services-{}", std::process::id()));
     fs::create_dir(&staging)?;
     let result = (|| -> Result<()> {
         unpack(
@@ -194,24 +232,37 @@ pub fn deploy_account(
         let (mut setup, _) = crate::trust::open_verified(&staging.join("MiService2_Setup.exe"))?;
         let package = crate::installer::parse_service(profile.service, &mut setup)?;
         let files = staging.join("files");
-        for name in ["main", "vc2015"] {
-            crate::progress::detail(match name {
-                "main" => "解压小米账号服务 MiService",
-                _ => "解压账号服务的 VC++ 运行库",
-            });
-            unpack(&mut setup, &package, name, &files, &[])?;
+        if account {
+            crate::progress::detail("提取并验证小米账号服务 MiService 及运行库");
+            for name in ["main", "vc2015"] {
+                unpack(&mut setup, &package, name, &files, &[])?;
+            }
+            for member in [
+                "MiService.exe",
+                "MiAccountBroker.exe",
+                "MiAccount.dll",
+                "Account.dll",
+            ] {
+                crate::trust::open_verified(&files.join(member))
+                    .with_context(|| format!("账号组件验证失败 {member}"))?;
+            }
         }
-        for member in [
-            "MiService.exe",
-            "MiAccountBroker.exe",
-            "MiAccount.dll",
-            "Account.dll",
-        ] {
-            crate::trust::open_verified(&files.join(member))
-                .with_context(|| format!("账号组件验证失败 {member}"))?;
+        if device {
+            crate::progress::detail("提取并验证小米设备服务 MiDeviceService 及 64 位运行库");
+            let directory = files.join("MiDeviceService");
+            for name in ["MiDeviceService", "vc2015_x64"] {
+                unpack(&mut setup, &package, name, &directory, &[])?;
+            }
+            for member in ["MiDeviceService.exe", "MiDeviceServiceEntry.dll"] {
+                crate::trust::open_verified(&directory.join(member))
+                    .with_context(|| format!("设备组件验证失败 {member}"))?;
+            }
         }
-        fs::rename(files, target)?;
-        Ok(())
+        if existing {
+            merge_services(&files, &target)
+        } else {
+            move_file(&files, Some(&target), 0)
+        }
     })();
     finish_staging(&staging, result)
 }
@@ -332,8 +383,13 @@ fn same_file(current: &Path, original: &Path) -> Result<bool> {
 }
 
 pub(crate) fn move_on_restart(path: &Path, destination: Option<&Path>) -> Result<()> {
+    use windows_sys::Win32::Storage::FileSystem::MOVEFILE_DELAY_UNTIL_REBOOT;
+    move_file(path, destination, MOVEFILE_DELAY_UNTIL_REBOOT)
+}
+
+fn move_file(path: &Path, destination: Option<&Path>, flags: u32) -> Result<()> {
     use std::os::windows::ffi::OsStrExt;
-    use windows_sys::Win32::Storage::FileSystem::{MOVEFILE_DELAY_UNTIL_REBOOT, MoveFileExW};
+    use windows_sys::Win32::Storage::FileSystem::MoveFileExW;
     let wide = |file: &Path| {
         file.as_os_str()
             .encode_wide()
@@ -345,7 +401,7 @@ pub(crate) fn move_on_restart(path: &Path, destination: Option<&Path>) -> Result
     let next = target
         .as_ref()
         .map_or(std::ptr::null(), |dest| dest.as_ptr());
-    if unsafe { MoveFileExW(name.as_ptr(), next, MOVEFILE_DELAY_UNTIL_REBOOT) } == 0 {
+    if unsafe { MoveFileExW(name.as_ptr(), next, flags) } == 0 {
         return Err(std::io::Error::last_os_error()).with_context(|| path.display().to_string());
     }
     Ok(())
@@ -374,14 +430,15 @@ pub fn uninstall(
         crate::services::require_detached(&root)?;
     }
     if full {
-        crate::progress::next("核对账号服务归属并检查局域网配置还原");
-        let account = crate::services::owns_account(&root)?
+        crate::progress::next("核对账号和设备服务归属并检查局域网配置还原");
+        let account = crate::services::owns(&root, "MiService")?
             && crate::runtime::clients(profile, "status")? == "registered";
+        let device = crate::services::owns(&root, "MiDeviceService")?;
         pending = crate::services::remove_owned(profile, &root)?;
         crate::progress::next("移除托管直连规则");
         crate::direct::run(profile, "remove")?;
         crate::progress::next("清理本次部署生成的小米服务日志");
-        pending |= crate::logs::remove(root.metadata()?.created()?, account)?;
+        pending |= crate::logs::remove(root.metadata()?.created()?, account, device)?;
     }
     if apply {
         for group in ["camera-drivers", "cast-drivers", "pad-drivers"] {
@@ -419,8 +476,11 @@ pub fn uninstall(
     let mut kept = Vec::new();
     let mut folders = Vec::new();
     let result = deploy(profile, input, installer, &reference).and_then(|()| {
-        if root.join("MiService").is_dir() {
-            deploy_account(profile, input, installer, &reference)?;
+        let services = root.join("MiService");
+        if services.is_dir() {
+            let device = services.join("MiDeviceService").is_dir();
+            let account = !device || services.join("MiService.exe").is_file();
+            deploy_services(profile, input, installer, &reference, account, device)?;
         }
         crate::progress::next("逐项比对运行时文件，保留用户修改");
         compare_directory(

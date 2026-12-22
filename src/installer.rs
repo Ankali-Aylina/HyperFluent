@@ -92,7 +92,7 @@ pub fn parse_service(version: &str, input: &mut (impl Read + Seek)) -> Result<In
         manifest.product_name == "MiService"
             && manifest.product_version == version
             && manifest.main_app_name == "MiService.exe",
-        "不支持此账号服务版本"
+        "小米服务安装包不匹配，需要 MiService {version}"
     );
     Ok(package)
 }
