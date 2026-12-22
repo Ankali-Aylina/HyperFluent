@@ -23,6 +23,7 @@ public sealed partial class MainWindow
     private JsonElement? liveConnections;
     private JsonElement? livePins;
     private bool refreshBatteries;
+    private bool refreshHardware;
     private bool refreshConnectionSettings;
     private bool refreshClipboardSwitch;
     private bool refreshDeviceCatalog;
@@ -227,10 +228,18 @@ public sealed partial class MainWindow
                 Close();
             }
         };
+        var queue = DispatcherQueue;
+        void PowerChanged(object? sender, PowerModeChangedEventArgs args)
+        {
+            if (args.Mode is PowerModes.StatusChange or PowerModes.Resume)
+                queue.TryEnqueue(() => ReadSystemPower(args.Mode == PowerModes.Resume));
+        }
+        SystemEvents.PowerModeChanged += PowerChanged;
         Closed += (_, _) =>
         {
             setupPackage?.Dispose();
             quitting = true;
+            SystemEvents.PowerModeChanged -= PowerChanged;
             StopSharePower();
             ResetRadios();
             exitPrompt?.Close();
@@ -264,7 +273,6 @@ public sealed partial class MainWindow
             tray.Dispose();
             trayMenuHost?.Close();
         };
-        var queue = DispatcherQueue;
         deviceSearch.Tick += DeviceSearchElapsed;
         manager.ListeningStarted += RestoreHotspotRequest;
         manager.ListeningStarted += StartSharePower;
@@ -633,13 +641,14 @@ public sealed partial class MainWindow
 
     private void ShowMainWindow(bool refreshHome, bool closeQuick)
     {
-        refreshHome = refreshHome && !AppWindow.IsVisible && Home.Visibility == Visibility.Visible && manager.Listening;
+        bool refreshPage = !AppWindow.IsVisible && (HardwareRows.Visibility == Visibility.Visible ||
+            refreshHome && Home.Visibility == Visibility.Visible && manager.Listening);
         AppWindow.Show();
         if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter)
             presenter.Restore();
         Activate();
         if (closeQuick) quickWindow?.Close();
-        if (refreshHome && !Busy.IsActive) LoadSelectedPage();
+        if (refreshPage && !Busy.IsActive) LoadSelectedPage();
     }
 
     private void ReceiveEvent(string method, Incoming? request, JsonElement? devices, TransferUpdate? update)
@@ -705,7 +714,13 @@ public sealed partial class MainWindow
     {
         if (Busy.IsActive) return;
         changes.Stop();
-        if (!manager.Listening) return;
+        bool reloadHardware = refreshHardware && HardwareVisible;
+        refreshHardware = false;
+        if (!manager.Listening)
+        {
+            if (reloadHardware) await Execute(() => LoadHardware(), passive: true);
+            return;
+        }
         bool targets = refreshTargets, tasks = refreshTasks;
         bool radios = radioChanged;
         radioChanged = false;
@@ -746,6 +761,7 @@ public sealed partial class MainWindow
             else if (emptyDeviceList && (!wasEmpty || radios && readRadios)) await ReadRadios();
             if (requestLevels) await RequestBatteries();
             if (connectionSettings) await RefreshSettingPages("connection");
+            if (reloadHardware && HardwareVisible) await LoadHardware();
         }, passive: true);
     }
 

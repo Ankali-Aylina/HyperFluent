@@ -1,6 +1,5 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 
 namespace HyperFluent.Desktop;
@@ -9,7 +8,6 @@ public sealed partial class MainWindow
 {
     private sealed class SharePowerSession
     {
-        internal required PowerModeChangedEventHandler PowerChanged;
         internal bool? Preference;
         internal bool? OnBattery;
         internal bool? LongBatteryLife;
@@ -28,22 +26,14 @@ public sealed partial class MainWindow
 
     private SharePowerSession? sharePower;
     private Button? quickPowerTip;
+    private Forms.PowerLineStatus lastPower = Forms.SystemInformation.PowerStatus.PowerLineStatus;
 
     private void StartSharePower()
     {
         StopSharePower();
         if (quitting || !manager.Listening) return;
-        var queue = DispatcherQueue;
-        var session = sharePower = new SharePowerSession
-        {
-            PowerChanged = (_, args) =>
-            {
-                if (args.Mode is PowerModes.StatusChange or PowerModes.Resume)
-                    queue.TryEnqueue(ReadSystemPower);
-            }
-        };
+        var session = sharePower = new SharePowerSession();
         session.Retry.Tick += (_, _) => SyncSharePower(session);
-        SystemEvents.PowerModeChanged += session.PowerChanged;
         ReadSystemPower();
         bool Current() => session == sharePower && manager.Listening && !quitting;
         RunNoticeAction("读取互联节能设置失败", Current, async () =>
@@ -57,16 +47,21 @@ public sealed partial class MainWindow
     private void StopSharePower()
     {
         if (sharePower == null) return;
-        SystemEvents.PowerModeChanged -= sharePower.PowerChanged;
         sharePower.Retry.Stop();
         sharePower = null;
         UpdatePowerTip();
     }
 
-    private void ReadSystemPower()
+    private void ReadSystemPower(bool resumed = false)
     {
+        if (quitting) return;
         var status = Forms.SystemInformation.PowerStatus.PowerLineStatus;
         if (status != Forms.PowerLineStatus.Unknown) SetBatteryPower(status == Forms.PowerLineStatus.Offline);
+        if (!resumed && status == lastPower) return;
+        lastPower = status;
+        if (!HardwareVisible) return;
+        refreshHardware = true;
+        if (!changes.IsEnabled) changes.Start();
     }
 
     private void SetBatteryPower(bool battery)

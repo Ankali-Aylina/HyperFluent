@@ -12,6 +12,8 @@ public sealed partial class MainWindow
     private IHardwarePlugin[] hardware = [];
     private readonly HardwarePluginCatalog pluginCatalog;
     private readonly StackPanel quickHardware = new() { Spacing = 8 };
+    private bool HardwareVisible => !Configuring && (AppWindow.IsVisible && HardwareRows.Visibility == Visibility.Visible ||
+        quickWindow != null && quickFiles == null && quickPage is "home" or "hardware");
 
     private async Task<List<(IHardwarePlugin Plugin, HardwareState? State, string? Error)>> ReadHardware(IHardwarePlugin? changed = null)
     {
