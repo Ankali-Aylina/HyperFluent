@@ -199,9 +199,8 @@ public sealed partial class MainWindow
 
     private async Task RefreshQuickModules(IEnumerable<string> keys)
     {
-        if (quickWindow == null || quickFiles != null || quickPage == "handoff") return;
-        if (quickPage == "share" && keys.Contains("miDrop") || keys.Any(key => quickPage == key || quickPage == "connection" && key is "powerSavingMode" or "lowPowerNotification" or "telephoneCooperation" or "earphoneQuickConnect"
-            || quickPage == "smartDesktop" && key == "nfcShareOpenDesktop"))
+        if (quickWindow == null || quickFiles != null) return;
+        if (quickPage == "share" && keys.Contains("miDrop") || keys.Any(key => quickPage == key || quickPage == "connection" && key is "powerSavingMode" or "lowPowerNotification" or "telephoneCooperation" or "earphoneQuickConnect"))
             await LoadQuickSettings(quickPage);
     }
 }

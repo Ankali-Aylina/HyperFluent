@@ -49,12 +49,12 @@ public sealed partial class MainWindow
             if (!overview) panel.Children.Add(HardwarePluginManager());
             foreach (var (plugin, state, error) in states)
             {
-                if (overview && (!plugin.ShowInOverview || state?.Choices.Count > 5)) continue;
-                var card = new Grid { Style = (Style)Root.Resources["Panel"], Padding = new Thickness(12, 8, 12, 12) };
-                var body = new StackPanel { Spacing = 6 };
+                if (overview && (!plugin.ShowInOverview || state == null || state.Choices.Count is 0 or > 5)) continue;
+                var card = new Grid { Style = (Style)Root.Resources["Panel"], Padding = overview ? new Thickness(9, 4, 9, 9) : new Thickness(12, 8, 12, 12) };
+                var body = new StackPanel { Spacing = overview ? 3 : 6 };
                 card.Children.Add(body);
                 var title = plugin.Name + (state == null ? " · 不可用" : $"  ·  {state.Label}");
-                if (overview) body.Children.Add(QuickLink(title, Art.Icon("hardware", 22), () => OpenQuickPage("hardware")));
+                if (overview) body.Children.Add(QuickLink(title, Art.Icon("hardware", 18), () => OpenQuickPage("hardware")));
                 else
                 {
                     body.Children.Add(new TextBlock { Text = title, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
@@ -64,12 +64,11 @@ public sealed partial class MainWindow
                 else body.Children.Add(new TextBlock { Text = error, TextWrapping = TextWrapping.Wrap });
                 panel.Children.Add(card);
             }
-            if (panel.Children.Count == 0)
-                panel.Children.Add(overview ? QuickLink("性能与硬件", Art.Icon("hardware", 22), () => OpenQuickPage("hardware"))
-                    : new TextBlock { Text = "未检测到适用的硬件插件。" });
+            if (panel == quickHardware)
+                panel.Visibility = panel.Children.Count == 0 || overview && quickTiles.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         }
         if (HardwareRows.Visibility == Visibility.Visible) Populate(HardwareRows, false);
-        if (quickWindow != null && quickFiles == null) Populate(quickHardware, quickPage == "home");
+        if (quickWindow != null && quickFiles == null && quickPage is "home" or "hardware") Populate(quickHardware, quickPage == "home");
         if (changed != null && states.FirstOrDefault(item => item.Plugin == changed).State?.Current != requested)
             Show($"{changed.Name}未切换到所选值，请检查供电和厂商服务。", InfoBarSeverity.Warning);
     }

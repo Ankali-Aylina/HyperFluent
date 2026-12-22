@@ -109,11 +109,10 @@ public sealed partial class MainWindow
             bool actual = await Read();
             changed?.Invoke(actual);
             await RefreshSettingPages(page, panel.XamlRoot);
-            if (read == "handoff.getSwitch" && quickWindow != null && quickFiles == null &&
-                quickPage == "handoff" && panel.XamlRoot == Root.XamlRoot)
+            if (read == "handoff.getSwitch" && quickTiles.ContainsKey("handoff"))
             {
-                quickSwitches.Children.Clear();
-                await AddHandoffSwitch(quickSwitches);
+                quickHandoff = actual;
+                RefreshQuickTiles();
             }
             return actual;
         });
@@ -332,7 +331,7 @@ public sealed partial class MainWindow
                     ShowPhones(network.GetProperty("enabled").GetBoolean());
                     var hotspot = ModuleRow("netCollab", network, ShowPhones, async () =>
                     {
-                        if (quickWindow != null && quickFiles == null && quickPage == "netCollab") await QuickHotspot(false);
+                        if (quickWindow != null && quickFiles == null && quickPage == "netCollab") await LoadQuickSettings("netCollab");
                         else if (phones.Visibility == Visibility.Visible) await LoadDevices();
                     });
                     options.Children.Add(hotspot);
@@ -501,7 +500,7 @@ public sealed partial class MainWindow
         if (Nav.SelectedItem is NavigationViewItem item && item.Tag as string == page && Root.XamlRoot != updated)
             await LoadInterconnectSettings(page);
         if (quickWindow != null && quickFiles == null && quickPage == page && quickSettings.XamlRoot != updated)
-            await LoadInterconnectSettings(page, quickSettings);
+            await LoadQuickSettings(page);
     }
 
     private static readonly Dictionary<string, string> MouseShortcuts = new()

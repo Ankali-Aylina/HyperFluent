@@ -509,6 +509,8 @@ public sealed partial class MainWindow
             pendingActions.Clear();
             batteries.Clear();
             hotspots.Clear();
+            quickTargetsByTool.Clear();
+            quickHandoff = quickClipboard = false;
             hotspotChanges.Clear();
             rings.Clear();
             refreshTasks = refreshTargets = false;
@@ -537,6 +539,7 @@ public sealed partial class MainWindow
             ReceiverOptions.Visibility = Visibility.Collapsed;
             ReceiveInfo.Text = "读取本机互传名称和保存位置。";
             DevicesHint.Text = DeviceHint.Text = "互联已停止。";
+            RefreshQuickTiles();
             if (code != 0) Show($"互联宿主退出，退出码 0x{code:X8}。", InfoBarSeverity.Error);
             UpdateDashboard();
         });
@@ -741,7 +744,11 @@ public sealed partial class MainWindow
         liveDevices = null;
         await Execute(async () =>
         {
-            if (clipboardSwitch) await RefreshSettingPages("clipboardSync");
+            if (clipboardSwitch)
+            {
+                await RefreshSettingPages("clipboardSync");
+                if (quickTiles.ContainsKey("clipboardSync")) await ReadQuickSwitches();
+            }
             if (pins.HasValue) ApplyAccountDevices(pins);
             bool cached = false;
             if (reloadCatalog)

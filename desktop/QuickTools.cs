@@ -29,6 +29,144 @@ public sealed partial class MainWindow
         new("taskManager", "任务管理器", "taskmgr.exe")
     ];
 
+    private readonly Dictionary<string, string> quickTargetsByTool = [];
+    private readonly Dictionary<string, (Button Button, FrameworkElement Indicator)> quickTiles = [];
+    private bool quickHandoff, quickClipboard;
+
+    private bool ToolActive(DeviceEntry device, string tool) => tool switch
+    {
+        "smartDesktop" => DeviceScreen(device) == "妙享桌面",
+        "padMirrorClone" => DeviceScreen(device) == "屏幕镜像",
+        "padMirrorExtend" => DeviceScreen(device) == "屏幕扩展",
+        "padShare" => device.Aliases.Any(sharedMouse.Contains),
+        "netCollab" => HotspotCode(device) is 5 or 8,
+        _ => false
+    };
+
+    private bool ToolPending(DeviceEntry device, string tool)
+    {
+        var action = pendingActions.GetValueOrDefault(device.Id);
+        return tool switch
+        {
+            "smartDesktop" => action.Command is "desktop.open" or "desktop.close",
+            "padShare" => action.Command is "padshare.share.start" or "padshare.share.exit",
+            "padMirrorClone" or "padMirrorExtend" => action.Command == "padshare.coop.dropToPad"
+                && action.CastMode == (tool == "padMirrorExtend" ? 1 : 0)
+                || action.Command == "padshare.coop.castExit" && ToolActive(device, tool),
+            "netCollab" => hotspotChanges.ContainsKey(device.Id) || HotspotCode(device) is 0 or 2 or 3 or 4 or 7,
+            _ => false
+        };
+    }
+
+    private void RefreshQuickTiles()
+    {
+        if (quickTiles.Count == 0) return;
+        var devices = lastCached ? [] : CurrentDevices().ToArray();
+        foreach (var (key, (button, indicator)) in quickTiles)
+        {
+            bool active = key switch
+            {
+                "handoff" => quickHandoff,
+                "clipboardSync" => quickClipboard,
+                "cameraCooperation" => cameraConnected || openCameraDevices.Count > 0,
+                "share" => taskDetails.Count != 0,
+                _ => devices.Any(device => ToolActive(device, key))
+            };
+            bool pending = key switch
+            {
+                "cameraCooperation" => selectedCamera != null && !cameraConnected,
+                "share" => creatingSend != null,
+                _ => devices.Any(device => ToolPending(device, key))
+            };
+            button.Style = (Style)Root.Resources[active ? "QuickTileActive" : "QuickTile"];
+            indicator.Visibility = active || pending ? Visibility.Visible : Visibility.Collapsed;
+            indicator.Opacity = pending ? 0.5 : 1;
+            string state = pending ? "处理中" : active ? "已开启" : "";
+            AutomationProperties.SetItemStatus(button, state);
+            ToolTipService.SetToolTip(button, pending ? "正在处理…" : key == "netCollab" && !active
+                ? "连接手机热点，可能产生移动数据费用" : active ? "已开启" : null);
+        }
+    }
+
+    private async Task ReadQuickSwitches()
+    {
+        async Task<bool> Read(string key, string command, string field)
+        {
+            if (!quickTiles.TryGetValue(key, out var tile)) return false;
+            try { return (await manager.InvokeAsync(command, new { })).GetProperty(field).GetBoolean(); }
+            catch (ManagerRuntime.SettingUnavailable error)
+            {
+                AutomationProperties.SetHelpText(tile.Button, error.Message);
+                return false;
+            }
+        }
+        quickHandoff = await Read("handoff", "handoff.getSwitch", "on");
+        quickClipboard = await Read("clipboardSync", "relayBox.clipboardSync.getSwitch", "enabled");
+        RefreshQuickTiles();
+    }
+
+    private async Task RunQuickAction(string tool)
+    {
+        var window = quickWindow;
+        var modules = await ReadModuleChoices();
+        if (window != quickWindow || dismissInactiveQuick) return;
+        bool Enabled(string key) => modules.Any(module => module.Key == key && module.Enabled);
+        if (tool == "share")
+        {
+            if (Enabled("miDrop")) await PickQuickFiles();
+            else await LoadQuickPage("share");
+            return;
+        }
+        if (!Enabled("connection"))
+        {
+            await LoadQuickPage("connection");
+            return;
+        }
+        if (tool == "connection")
+        {
+            await LoadQuickPage("devices");
+            return;
+        }
+        if (tool == "handoff")
+        {
+            bool current = (await manager.InvokeAsync("handoff.getSwitch", new { })).GetProperty("on").GetBoolean();
+            await manager.InvokeAsync("handoff.setSwitch", new { on = !current });
+            quickHandoff = (await manager.InvokeAsync("handoff.getSwitch", new { })).GetProperty("on").GetBoolean();
+            RefreshQuickTiles();
+            await RefreshSettingPages("connection");
+            if (quickHandoff == current) Show("应用接力开关未生效。", InfoBarSeverity.Warning);
+            return;
+        }
+        if (!Enabled(tool) || lastCached || lastDevices == null)
+        {
+            await LoadQuickPage(tool);
+            return;
+        }
+        var device = CollaborationAction.Target(CurrentDevices(), tool,
+            item => ToolActive(item, tool) || ToolPending(item, tool), quickTargetsByTool.GetValueOrDefault(tool));
+        if (device != null)
+        {
+            if (tool == "netCollab")
+            {
+                var state = HotspotState(device);
+                if (state.Command is { } command) await ChangeHotspot(device, command);
+                else Show(state.Detail);
+                return;
+            }
+            if (DeviceActions(device).FirstOrDefault(action => action.Tool == tool) is { } selected)
+            {
+                await InvokeDeviceCommand(device, selected.Label, selected.Command, selected.Parameters, selected.CastMode, quickScroll.XamlRoot);
+                return;
+            }
+            if (ToolPending(device, tool))
+            {
+                Show("正在等待设备响应。");
+                return;
+            }
+        }
+        await LoadQuickPage(tool);
+    }
+
     private async void RunQuickTool(QuickTool tool)
     {
         if (tool.Program != null)
@@ -50,7 +188,8 @@ public sealed partial class MainWindow
             OpenClipboard();
             if (clipboard != null) quickWindow?.Close();
         }
-        else OpenQuickPage(tool.Key, fromTile: true);
+        else if (tool.Key == "cameraCooperation") OpenQuickPage(tool.Key);
+        else await Execute(() => RunQuickAction(tool.Key));
     }
 
     private StackPanel QuickTools()
@@ -70,10 +209,12 @@ public sealed partial class MainWindow
         header.Children.Add(edit);
         panel.Children.Add(header);
         panel.Children.Add(Tiles(selected, false));
+        RefreshQuickTiles();
         return panel;
 
         void BeginEdit()
         {
+            quickTiles.Clear();
             quickHardware.Visibility = quickDevices.Visibility = Visibility.Collapsed;
             panel.Children.Clear();
             var actions = new Grid();
@@ -109,12 +250,12 @@ public sealed partial class MainWindow
 
         Grid Tiles(IEnumerable<QuickTool> tools, bool editing)
         {
-            var grid = new Grid { ColumnSpacing = 4, RowSpacing = 5 };
+            var grid = new Grid { ColumnSpacing = 6, RowSpacing = 6 };
             for (int column = 0; column < 4; column++) grid.ColumnDefinitions.Add(new ColumnDefinition());
             foreach (var tool in tools)
             {
                 int index = selected.IndexOf(tool);
-                var button = QuickLink(tool.Label, Art.Icon(tool.Key, 30), () =>
+                var button = QuickLink(tool.Label, Art.Icon(tool.Key, 25), () =>
                 {
                     if (!editing) RunQuickTool(tool);
                     else if (index < 0)
@@ -132,6 +273,16 @@ public sealed partial class MainWindow
                 }
                 if (!editing && tool.Program == null)
                 {
+                    var indicator = new Border { Style = (Style)Root.Resources["QuickIndicator"] };
+                    var content = (StackPanel)button.Content;
+                    button.Content = null;
+                    button.Content = new Grid { Children = { content, indicator } };
+                    quickTiles[tool.Key] = (button, indicator);
+                    if (tool.Key == "share")
+                    {
+                        ActionItem("粘贴文件或图片", () => PasteFileSelection(quickWindow));
+                        ActionItem("接收与传输", () => OpenQuickPage("share"));
+                    }
                     ActionItem("设置", () =>
                     {
                         Reopen([], refreshHome: false);

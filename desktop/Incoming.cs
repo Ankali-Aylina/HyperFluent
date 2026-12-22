@@ -32,7 +32,11 @@ public sealed partial class MainWindow
 
     private static string ReceiveSize(long? total) => total is long bytes ? $" · {SendSelection.Size(bytes)}" : "";
 
-    private void UpdateTaskCount() => HomeTasks.Text = $"待接收 {requests.Count}  ·  进行中 {taskDetails.Count}";
+    private void UpdateTaskCount()
+    {
+        HomeTasks.Text = $"待接收 {requests.Count}  ·  进行中 {taskDetails.Count}";
+        RefreshQuickTiles();
+    }
 
     private void DisplayRequests()
     {

@@ -166,6 +166,7 @@ public sealed partial class MainWindow
                 if (!data.TryGetProperty("status", out var status) || !int.TryParse(status.ToString(), out int code)) return;
                 hotspots[id] = code;
                 hotspotChanges.Remove(id);
+                if (code == 5) quickTargetsByTool["netCollab"] = id;
                 break;
             case "smartshare.padshare.event.share.exceptionToast":
             case "smartshare.padshare.event.coop.exceptionToast":
@@ -174,6 +175,8 @@ public sealed partial class MainWindow
                 bool fileError = reason is "14" or "17" or "18" || mouse && reason == "6";
                 string title = fileError ? "文件传输失败" : mouse ? "键鼠共享" : "平板投屏";
                 string detail = PadFailure(mouse, reason) + (reason == null ? "" : $"（{reason}）");
+                if (!mouse && reason == "6" && pendingActions.GetValueOrDefault(id).CastMode == 1)
+                    detail += "。" + ExtendHint;
                 var key = (id, mouse);
                 var failure = ShowToast(padFailures.GetValueOrDefault(key), "warning", title, detail, 5, null);
                 padFailures[key] = failure;
@@ -186,7 +189,10 @@ public sealed partial class MainWindow
                 if (!pendingActions.ContainsKey(id) && !sharedMouse.Contains(id))
                     _ = WatchDeviceAction(id, "与平板共享键鼠", "padshare.share.start");
                 return;
-            case "smartshare.padshare.event.share.shareModeOn": sharedMouse.Add(id); break;
+            case "smartshare.padshare.event.share.shareModeOn":
+                sharedMouse.Add(id);
+                quickTargetsByTool["padShare"] = id;
+                break;
             case "smartshare.padshare.event.share.shareModeExit": sharedMouse.Remove(id); break;
             case "smartshare.padshare.event.coop.startDrop":
                 if (pendingActions.ContainsKey(id) || screens.ContainsKey(id) || !data.TryGetProperty("projectStatus", out var project)) return;
@@ -221,6 +227,7 @@ public sealed partial class MainWindow
                             _ = CloseLateDesktop(id);
                             return;
                         }
+                        quickTargetsByTool["smartDesktop"] = id;
                         break;
                     case "2":
                         if (request.Command == null && !screens.ContainsKey(id))
@@ -248,6 +255,8 @@ public sealed partial class MainWindow
 
     private void ApplyAccountDevices(JsonElement? snapshot)
     {
+        if (pinnedDevices is { } previous && (snapshot == null || DeviceEntry.AccountId(previous) != DeviceEntry.AccountId(snapshot.Value)))
+            quickTargetsByTool.Clear();
         pinnedDevices = snapshot;
         signedIn = snapshot is { } pins && !string.IsNullOrEmpty(DeviceEntry.AccountId(pins));
         if (selectedEarphone != null) RenderEarphoneSettings();
@@ -367,7 +376,8 @@ public sealed partial class MainWindow
         quickDevices.Children.Clear();
         if (quickPage == "home")
         {
-            var all = QuickLink($"我的设备  ·  {devices.Count}    ›", Art.Icon("devices", 22), () => OpenQuickPage("devices"));
+            RefreshQuickTiles();
+            var all = QuickLink($"我的设备  ·  {devices.Count}", Art.Icon("devices", 20), () => OpenQuickPage("devices"));
             ToolTipService.SetToolTip(all, summary);
             quickDevices.Children.Add(all);
             if (devices.Count == 0 && !cameraBallVisible)
@@ -375,17 +385,18 @@ public sealed partial class MainWindow
                 quickDevices.Children.Add(DeviceSearchCard());
                 return;
             }
-            var cards = new Grid { ColumnSpacing = 6 };
+            var cards = new Grid { ColumnSpacing = 8 };
             void AddDevice(string label, string icon, string state, Action open)
             {
-                var row = new StackPanel { Spacing = 4 };
-                row.Children.Add(Art.Icon(icon, 36));
-                row.Children.Add(new TextBlock { Text = label, FontSize = 13, TextAlignment = TextAlignment.Center,
-                    TextTrimming = TextTrimming.CharacterEllipsis });
+                var row = new StackPanel { Spacing = 2 };
+                row.Children.Add(Art.Icon(icon, 32));
+                row.Children.Add(new TextBlock { Text = label, FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                    TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
                 row.Children.Add(new TextBlock { Text = state, Style = (Style)Root.Resources["Detail"],
-                    TextAlignment = TextAlignment.Center });
-                var card = new Button { Content = row, HorizontalAlignment = HorizontalAlignment.Stretch,
-                    HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(5, 10, 5, 10) };
+                    MaxLines = 1, TextTrimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Center });
+                var card = new Button { Content = row, Style = (Style)Root.Resources["QuickTile"],
+                    HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                    Padding = new Thickness(6, 8, 6, 8) };
                 ToolTipService.SetToolTip(card, label + " · " + state);
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(card, label);
                 card.Click += (_, _) => open();
@@ -395,10 +406,19 @@ public sealed partial class MainWindow
             }
             if (cameraBallVisible)
                 AddDevice(localCameraName, "camera", CameraStatus, () => OpenQuickPage("cameraCooperation"));
-            foreach (var device in devices.Take(cameraBallVisible ? 2 : 3))
+            foreach (var device in devices.Take(cameraBallVisible ? 1 : 2))
             {
                 var label = device.Find("name", "deviceName", "modelName") ?? device.Id;
                 var state = device.Offline ? "离线" : device.Kind;
+                if (!device.Offline)
+                {
+                    if (DeviceScreen(device) is { } screen) state = screen;
+                    else if (device.Aliases.Any(sharedMouse.Contains)) state = "键鼠共享";
+                    else if (HotspotCode(device) == 5) state = "热点已连接";
+                    if (pendingActions.TryGetValue(device.Id, out var action))
+                        state = action.Command is "desktop.close" or "padshare.share.exit" or "padshare.coop.castExit" ? "正在断开…" : "正在连接…";
+                    if (device.Has("hotspot", 2) && ToolPending(device, "netCollab")) state = HotspotState(device).Detail;
+                }
                 if (!device.Offline && device.EarphoneId is int local && earphones.TryGetValue(local, out var buds)) state = buds.Status;
                 if (!device.Offline && device.Aliases.Any(openCameraDevices.Contains)) state = "摄像头使用中";
                 if (!device.Offline && device.Aliases.Any(OnPhone)) state = "通话中";
@@ -435,15 +455,107 @@ public sealed partial class MainWindow
     private void DisplayFeatureDevices(StackPanel panel, List<DeviceEntry> devices, string page)
     {
         panel.Children.Clear();
-        foreach (var device in devices.Where(item => !item.Offline))
+        if (lastCached)
         {
-            bool tablet = device.Find("deviceType") == "2";
-            if (page == "smartDesktop" ? !tablet && device.Find("deviceType") != "4" && device.Has("mirror", 3)
-                : tablet && device.Has(page == "padShare" ? "padShare" : "padMirror"))
-                panel.Children.Add(DeviceCard(device, page));
+            panel.Children.Add(new TextBlock { Text = "正在查找附近设备…", Style = (Style)Root.Resources["Detail"] });
+            return;
         }
+        foreach (var device in devices.Where(item => CollaborationAction.Supports(item, page)))
+            panel.Children.Add(DeviceCard(device, page));
         if (panel.Children.Count == 0)
             panel.Children.Add(new TextBlock { Text = "暂无支持此功能的在线设备。", Style = (Style)Root.Resources["Detail"] });
+    }
+
+    private const string ExtendHint = "若平板只显示镜像，请在断开前按 Win + P，选择「扩展」。";
+
+    private IEnumerable<DeviceEntry> CurrentDevices()
+    {
+        var devices = liveDevices ?? (liveConnections is { } list && lastDevices is { } catalog
+            ? DeviceEntry.MatchConnections(list, catalog) : lastDevices);
+        return devices is { } available ? available.EnumerateArray().Select(item => new DeviceEntry(item)) : [];
+    }
+
+    private string? DeviceScreen(DeviceEntry device) =>
+        device.Aliases.Select(alias => screens.GetValueOrDefault(alias)).FirstOrDefault(value => value != null);
+
+    private IEnumerable<CollaborationAction> DeviceActions(DeviceEntry device)
+    {
+        var pending = pendingActions.GetValueOrDefault(device.Id);
+        return CollaborationAction.Available(device, DeviceScreen(device), device.Aliases.Any(sharedMouse.Contains),
+            pending.Command, pending.CastMode);
+    }
+
+    private async Task InvokeDeviceCommand(DeviceEntry device, string label, string command, object parameters,
+        int? castMode, XamlRoot owner)
+    {
+        string id = device.Id;
+        string name = device.Find("name", "deviceName", "modelName", "deviceModelName", "model") ?? id;
+        bool television = command.StartsWith("miracast.", StringComparison.Ordinal);
+        object payload = parameters;
+        if (television)
+        {
+            CastWindow? selected = null;
+            if (castMode == 2)
+            {
+                selected = await SelectCastWindow(id, name, owner);
+                if (selected == null) return;
+            }
+            else if (castMode.HasValue && !await Confirm(label, $"将在「{name}」显示电脑画面。是否继续？", "继续", owner)) return;
+            await CheckTelevision(device);
+            if (selected != null) payload = selected.Parameters(device);
+        }
+        if (command is "padshare.coop.dropToPad" or "padshare.share.start")
+        {
+            var check = await PadConnection.ReadAsync();
+            string? warning = check.Warning(command == "padshare.coop.dropToPad");
+            if (warning != null && !await Confirm(label, $"目标设备：{name}\n\n{warning}", "仍要尝试", owner)) return;
+            var current = CurrentDevices().FirstOrDefault(item => item.Id == id);
+            if (lastCached || current == null || !DeviceActions(current).Any(action => action.Command == command && action.CastMode == castMode))
+                throw new InvalidOperationException("平板或共享状态已变化，请重新选择。");
+            if (castMode == 1) Show(ExtendHint);
+        }
+        else if (command == "deviceRing.startRingingDevice")
+        {
+            if (!await Confirm(label, $"让「{name}」发出响铃声？可在设备卡上停止响铃。", "开始响铃", owner)) return;
+        }
+        JsonElement result;
+        bool track = manager.Listening && (television || command is "padshare.coop.dropToPad" or "padshare.coop.castExit"
+            or "padshare.share.start" or "padshare.share.exit" or "desktop.open" or "desktop.close");
+        if (track) _ = WatchDeviceAction(id, label, command, castMode);
+        bool accepted = false;
+        try
+        {
+            if (command is "deviceRing.startRingingDevice" or "deviceRing.stopRingingDevice")
+            {
+                await RequestRing(id, command, parameters);
+                return;
+            }
+            result = await manager.InvokeAsync(command, payload);
+            accepted = true;
+        }
+        catch (ManagerRuntime.DeviceNotFound)
+        {
+            await LoadDevices();
+            throw;
+        }
+        finally
+        {
+            if (track && !accepted && command == "desktop.close") cancelledDesktopOpens.Remove(id);
+            if (track && !accepted && pendingActions.TryGetValue(id, out var failed) && failed.Command == command
+                && pendingActions.Remove(id) && lastDevices.HasValue)
+            {
+                if (television) EndVerification();
+                DisplayDevices(lastDevices.Value, lastCached);
+            }
+        }
+        if (television) await LoadDevices();
+        if (track) return;
+        if (command == "devicepin.setDevicePinned")
+        {
+            ApplyAccountDevices(result);
+            if (lastDevices.HasValue) DisplayDevices(lastDevices.Value, lastCached);
+        }
+        Show($"已提交「{label}」请求。");
     }
 
     private Grid DeviceCard(DeviceEntry device, string? page = null)
@@ -456,79 +568,8 @@ public sealed partial class MainWindow
         var actions = new StackPanel { Spacing = 6 };
         void Add(string label, string command, object parameters, int? castMode = null)
         {
-            async void Invoke(object sender, RoutedEventArgs args) => await Execute(async () =>
-            {
-                bool television = command.StartsWith("miracast.", StringComparison.Ordinal);
-                object payload = parameters;
-                if (television)
-                {
-                    var owner = ((FrameworkElement)sender).XamlRoot ?? quickWindow?.Content.XamlRoot ?? Root.XamlRoot;
-                    CastWindow? selected = null;
-                    if (castMode == 2)
-                    {
-                        selected = await SelectCastWindow(id, name, owner);
-                        if (selected == null) return;
-                    }
-                    else if (castMode.HasValue && !await Confirm(label, $"将在「{name}」显示电脑画面。是否继续？", "继续", owner)) return;
-                    await CheckTelevision(device);
-                    if (selected != null) payload = selected.Parameters(device);
-                }
-                if (command is "padshare.coop.dropToPad" or "padshare.share.start")
-                {
-                    var owner = ((FrameworkElement)sender).XamlRoot ?? quickWindow?.Content.XamlRoot ?? Root.XamlRoot;
-                    var check = await PadConnection.ReadAsync();
-                    string? warning = check.Warning(command == "padshare.coop.dropToPad");
-                    string message = warning == null ? $"对「{name}」执行此操作？" : $"目标设备：{name}\n\n{warning}";
-                    if (command == "padshare.coop.dropToPad" && castMode == 1)
-                        message += "\n\n部分电脑上，原版管家也可能只显示镜像，几秒后自动断开。若平板显示与电脑相同的画面，请在断开前按 Win + P，选择「扩展」。";
-                    if (!await Confirm(label, message,
-                        warning == null ? "继续" : "仍要尝试", owner)) return;
-                }
-                else if (command == "deviceRing.startRingingDevice")
-                {
-                    if (!await Confirm(label, $"让「{name}」发出响铃声？可在设备卡上停止响铃。", "开始响铃")) return;
-                }
-                else if (command == "desktop.open" && !await Confirm(label, $"对「{name}」执行此操作？", "继续")) return;
-                JsonElement result;
-                bool track = manager.Listening && (television || command is "padshare.coop.dropToPad" or "padshare.coop.castExit"
-                    or "padshare.share.start" or "padshare.share.exit" or "desktop.open" or "desktop.close");
-                if (track) _ = WatchDeviceAction(id, label, command, castMode);
-                bool accepted = false;
-                try
-                {
-                    if (command is "deviceRing.startRingingDevice" or "deviceRing.stopRingingDevice")
-                    {
-                        await RequestRing(id, command, parameters);
-                        return;
-                    }
-                    result = await manager.InvokeAsync(command, payload);
-                    accepted = true;
-                }
-                catch (ManagerRuntime.DeviceNotFound)
-                {
-                    await LoadDevices();
-                    throw;
-                }
-                finally
-                {
-                    if (track && !accepted && command == "desktop.close") cancelledDesktopOpens.Remove(id);
-                    if (track && !accepted && pendingActions.TryGetValue(id, out var failed) && failed.Command == command
-                        && pendingActions.Remove(id) && lastDevices.HasValue)
-                    {
-                        if (television) EndVerification();
-                        DisplayDevices(lastDevices.Value, lastCached);
-                    }
-                }
-                if (television) await LoadDevices();
-                if (track) return;
-                if (command == "devicepin.setDevicePinned")
-                {
-                    ApplyAccountDevices(result);
-                    if (lastDevices.HasValue) DisplayDevices(lastDevices.Value, lastCached);
-                }
-                Show($"已提交「{label}」请求。");
-            });
-            AddAction(label, Invoke);
+            AddAction(label, async (sender, _) => await Execute(() => InvokeDeviceCommand(device, label, command,
+                parameters, castMode, ((FrameworkElement)sender).XamlRoot ?? quickWindow?.Content.XamlRoot ?? Root.XamlRoot)));
         }
         void AddAction(string label, RoutedEventHandler invoke)
         {
@@ -567,7 +608,7 @@ public sealed partial class MainWindow
             return page == "device" ? DetailCard("离线  ·  已置顶") : Row(name, "离线  ·  已置顶", manage, out _, device.Icon);
         }
         var aliases = device.Aliases.ToArray();
-        string? screen = aliases.Select(alias => screens.GetValueOrDefault(alias)).FirstOrDefault(value => value != null);
+        string? screen = DeviceScreen(device);
         bool mouse = aliases.Any(sharedMouse.Contains);
         string? kind = device.Find("deviceType");
         string detail = device.Kind;
@@ -607,28 +648,8 @@ public sealed partial class MainWindow
                 "miracast.start" or "miracast.switchMode" or "miracast.stop" => $"  ·  {operation.Label}，等待电视响应…",
                 _ => $"  ·  {operation.Label}，等待平板响应…"
             };
-            if (operation.Command == "desktop.open")
-                Add("取消妙享桌面连接", "desktop.close", new { deviceId = id });
-            if (operation.Command == "padshare.coop.dropToPad")
-                Add("取消投屏连接", "padshare.coop.castExit", new { deviceId = id });
         }
-        else if (kind == "2")
-        {
-            if (screen == null && !mouse && device.Has("padMirror"))
-            {
-                if (page is null or "device" or "padMirrorClone")
-                    Add("镜像屏幕到平板", "padshare.coop.dropToPad", new { deviceId = id, projectStatus = 0 }, 0);
-                if (page is null or "device" or "padMirrorExtend")
-                    Add("扩展屏幕到平板", "padshare.coop.dropToPad", new { deviceId = id, projectStatus = 1 }, 1);
-            }
-            if (screen != null)
-                Add("结束投屏", "padshare.coop.castExit", new { deviceId = id });
-            if (!mouse && screen == null && device.Has("padShare") && page is null or "device" or "padShare")
-                Add("与平板共享键鼠", "padshare.share.start", new { deviceId = id, canPreemptOther = false });
-            if (mouse)
-                Add("结束键鼠共享", "padshare.share.exit", new { deviceId = id });
-        }
-        else if (kind == "4")
+        if (!pendingActions.ContainsKey(id) && kind == "4")
         {
             void Cast(string label, int mode)
             {
@@ -643,10 +664,10 @@ public sealed partial class MainWindow
             Cast("复制屏幕到电视", 0);
             if (device.TelevisionConnected) Add("结束电视投屏", "miracast.stop", new { });
         }
-        else if (device.Has("mirror", 3))
+        else foreach (var action in DeviceActions(device))
         {
-            if (screen == null) Add("打开妙享桌面", "desktop.open", new { deviceId = id, source = 1 });
-            if (screen != null) Add("关闭妙享桌面", "desktop.close", new { deviceId = id });
+            if (page is null or "device" || page == action.Tool || action.Command is "padshare.coop.castExit" or "padshare.share.exit")
+                Add(action.Label, action.Command, action.Parameters, action.CastMode);
         }
         if (page != null && page != "device") return Row(name, detail, actions);
         if (rings.TryGetValue(id, out var ring))
@@ -664,8 +685,7 @@ public sealed partial class MainWindow
             var hotspot = HotspotState(device);
             if (hotspot.Detail.Length > 0) detail += "  ·  " + hotspot.Detail;
             if (hotspot.Command is { } command)
-                AddAction(hotspot.Label, async (_, _) => await Execute(() => ChangeHotspot(device, command,
-                    page == null ? Root.XamlRoot : quickScroll.XamlRoot)));
+                AddAction(hotspot.Label, async (_, _) => await Execute(() => ChangeHotspot(device, command)));
         }
         if (signedIn == true) AddPin();
         if (page == "device") return DetailCard(detail);

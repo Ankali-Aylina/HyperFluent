@@ -19,14 +19,13 @@ public sealed partial class MainWindow
     private QuickSend? quickSend;
     private readonly TextBlock quickHint = new() { TextWrapping = TextWrapping.Wrap };
     private readonly StackPanel quickTargets = new() { Spacing = 6 };
-    private readonly StackPanel quickSwitches = new() { Spacing = 6 };
     private readonly StackPanel quickDevices = new() { Spacing = 6 };
     private readonly StackPanel quickSettings = new() { Spacing = 8 };
     private string quickPage = "home";
     private string? quickDevice;
     private readonly ScrollViewer quickScroll = new();
     private readonly InfoBar quickNotice = new();
-    private readonly StackPanel quickBody = new() { Spacing = 10, Padding = new Thickness(20) };
+    private readonly StackPanel quickBody = new() { Spacing = 8, Padding = new Thickness(20) };
 
     private bool CanDismissQuick => quickWindow != null && quickFiles == null &&
         !(quickWindow == cameraPromptWindow && quickPage == "cameraCooperation") &&
@@ -64,6 +63,14 @@ public sealed partial class MainWindow
 
     private void QuickKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs args)
     {
+        if (quickPage == "home" && quickFiles == null && !Busy.IsActive && quickTiles.ContainsKey("share")
+            && args.Key == Windows.System.VirtualKey.V && Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(
+                Windows.System.VirtualKey.Control).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down))
+        {
+            args.Handled = true;
+            PasteFileSelection(quickWindow);
+            return;
+        }
         if (args.Key != Windows.System.VirtualKey.Escape || Busy.IsActive || !CanDismissQuick ||
             VisualTreeHelper.GetOpenPopupsForXamlRoot(quickScroll.XamlRoot).Count != 0) return;
         args.Handled = true;
@@ -80,12 +87,12 @@ public sealed partial class MainWindow
         dismissInactiveQuick = false;
         quickFiles?.CancelScan();
         quickFiles = selection;
+        quickTiles.Clear();
         quickSend = null;
         quickSendArea.Content = null;
         quickPicker.Children.Clear();
         quickBody.Children.Clear();
         quickTargets.Children.Clear();
-        quickSwitches.Children.Clear();
         if (quickWindow == null)
         {
             var window = new Window { SystemBackdrop = new MicaBackdrop() };
@@ -114,6 +121,7 @@ public sealed partial class MainWindow
                 window.Content = null;
                 quickScroll.Content = null;
                 quickWindow = null;
+                quickTiles.Clear();
                 quickFiles?.CancelScan();
                 quickFiles = null;
                 quickSend = null;
@@ -123,7 +131,6 @@ public sealed partial class MainWindow
                 quickDevices.Children.Clear();
                 quickSettings.Children.Clear();
                 quickHardware.Children.Clear();
-                quickSwitches.Children.Clear();
                 quickBody.Children.Clear();
                 CloseIfIdle();
             };
@@ -195,10 +202,10 @@ public sealed partial class MainWindow
         });
     }
 
-    private static Button QuickLink(string text, string glyph, Action action) =>
+    private Button QuickLink(string text, string glyph, Action action) =>
         QuickLink(text, new FontIcon { Glyph = glyph, FontSize = 16 }, action);
 
-    private static Button QuickLink(string text, FrameworkElement icon, Action action, bool tile = false)
+    private Button QuickLink(string text, FrameworkElement icon, Action action, bool tile = false)
     {
         var content = new StackPanel { Spacing = tile ? 5 : 7, Orientation = tile ? Orientation.Vertical : Orientation.Horizontal };
         content.Children.Add(icon);
@@ -206,111 +213,159 @@ public sealed partial class MainWindow
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center });
         var button = new Button { Content = content, HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = tile ? HorizontalAlignment.Center : HorizontalAlignment.Left,
-            Padding = tile ? new Thickness(2, 8, 2, 8) : new Thickness(6, 5, 6, 5) };
-        if (!tile) button.Style = (Style)Application.Current.Resources["SubtleButtonStyle"];
+            HorizontalContentAlignment = tile ? HorizontalAlignment.Stretch : HorizontalAlignment.Left,
+            Padding = tile ? new Thickness(2, 7, 2, 7) : new Thickness(5, 4, 5, 4) };
+        button.Style = tile ? (Style)Root.Resources["QuickTile"] : (Style)Application.Current.Resources["SubtleButtonStyle"];
         AutomationProperties.SetName(button, text);
         button.Click += (_, _) => action();
         return button;
     }
 
-    private async void OpenQuickPage(string page, string? device = null, string deviceParent = "devices", bool fromTile = false)
+    private async void OpenQuickPage(string page, string? device = null, string deviceParent = "devices") =>
+        await Execute(() => LoadQuickPage(page, device, deviceParent));
+
+    private void FitQuickHome(Window window)
+    {
+        var app = window.AppWindow;
+        var area = DisplayArea.GetFromWindowId(app.Id, DisplayAreaFallback.Nearest).WorkArea;
+        double scale = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(window)) / 96.0;
+        int margin = (int)Math.Round(20 * scale);
+        quickBody.Measure(new Windows.Foundation.Size(app.ClientSize.Width / scale, double.PositiveInfinity));
+        int height = (int)Math.Ceiling(quickBody.DesiredSize.Height * scale) + app.Size.Height - app.ClientSize.Height;
+        height = Math.Min(height, Math.Min((int)Math.Round(568 * scale), area.Height - 2 * margin));
+        int top = Math.Clamp(app.Position.Y + app.Size.Height - height, area.Y + margin, area.Y + area.Height - margin - height);
+        app.MoveAndResize(new RectInt32(app.Position.X, top, app.Size.Width, height));
+    }
+
+    private async Task LoadQuickPage(string page, string? device = null, string deviceParent = "devices")
     {
         var window = quickWindow!;
-        await Execute(async () =>
+        quickPage = page;
+        quickTiles.Clear();
+        quickHandoff = quickClipboard = false;
+        if (page != "earphone") selectedEarphone = null;
+        quickDevice = device;
+        quickBody.Children.Clear();
+        quickDevices.Children.Clear();
+        quickSettings.Children.Clear();
+        quickHardware.Children.Clear();
+        quickHardware.Visibility = Visibility.Collapsed;
+        quickDevices.Visibility = Visibility.Visible;
+        quickScroll.ChangeView(null, 0, null, true);
+        var header = new Grid();
+        header.ColumnDefinitions.Add(new ColumnDefinition());
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var title = page switch
         {
-            quickPage = page;
-            if (page != "earphone") selectedEarphone = null;
-            quickDevice = device;
-            quickBody.Children.Clear();
-            quickDevices.Children.Clear();
+            "home" => "HyperFluent", "hardware" => "性能与硬件", "devices" => "我的设备",
+            "device" => "设备详情", "share" => "小米互传",
+            "netCollab" => "热点共享",
+            "earphone" => "耳机设置",
+            _ => FeaturesNav.MenuItems.OfType<NavigationViewItem>().First(item => (string)item.Tag == page).Content.ToString()!
+        };
+        var avatar = page == "home" ? new ContentControl { Content = AccountAvatar(22) } : null;
+        var left = avatar != null ? QuickLink("账号设置", avatar, () => { Reopen([]); ViewAccount(this, new RoutedEventArgs()); })
+            : QuickLink(title, "\uE72B", () => OpenQuickPage(page == "device" ? deviceParent : "home"));
+        header.Children.Add(left);
+        var right = page == "home" ? QuickLink("打开主窗口", "\uE8A7", () => Reopen([]))
+            : QuickLink("刷新", "\uE72C", () => OpenQuickPage(page, device, deviceParent));
+        if (page == "home") AutomationProperties.SetName(right, "打开 HyperFluent");
+        Grid.SetColumn(right, 1);
+        header.Children.Add(right);
+        quickBody.Children.Add(header);
+        quickBody.Children.Add(quickNotice);
+        if (page is "home" or "devices")
+        {
+            quickPowerTip ??= QuickLink("互联节能 · 设置", Art.Icon("powerSaver", 20), () => OpenQuickPage("connection"));
+            UpdatePowerTip();
+            quickBody.Children.Add(quickPowerTip);
+        }
+        if (page == "earphone")
+        {
+            quickBody.Children.Add(quickSettings);
+            await LoadEarphoneSettings();
+            return;
+        }
+        if (page is "home" or "hardware")
+        {
+            quickBody.Children.Add(quickHardware);
+            if (page == "home")
+            {
+                quickBody.Children.Add(quickDevices);
+                quickBody.Children.Add(QuickTools());
+            }
+            await LoadHardware();
+            if (page == "hardware" || quickWindow != window) return;
+        }
+        if (!manager.Ready) await manager.ConnectAsync();
+        if (quickWindow != window) return;
+        if (manager.ManagedRuntime && ManagerRuntime.Interconnect.Any(name => manager.Services[name] != "running"))
+        {
+            quickBody.Children.Add(QuickLink("启用互联服务", "\uE713", () =>
+            {
+                Reopen([]);
+                Nav.SelectedItem = RuntimeNav;
+            }));
+            return;
+        }
+        if (page is "home" or "devices" or "device")
+        {
+            if (page != "home") quickBody.Children.Add(quickDevices);
+            await LoadDevices();
+            if (avatar != null && quickWindow == window)
+            {
+                if (profile == null) _ = LoadRunningProfile(avatar);
+                await ReadQuickSwitches();
+                if (quickWindow == window) FitQuickHome(window);
+            }
+            return;
+        }
+        quickBody.Children.Add(quickSettings);
+        if (IsDevicePicker(page)) quickBody.Children.Add(quickDevices);
+        await LoadQuickSettings(page);
+    }
+
+    private static bool IsDevicePicker(string page) =>
+        page is "smartDesktop" or "padMirrorClone" or "padMirrorExtend" or "padShare" or "netCollab";
+
+    private async Task LoadQuickSettings(string page)
+    {
+        if (IsDevicePicker(page))
+        {
+            var window = quickWindow;
+            var module = (await manager.InvokeAsync("featureSettings.getFeature", new { feature = page })).GetProperty("feature");
+            if (window != quickWindow) return;
             quickSettings.Children.Clear();
-            quickHardware.Children.Clear();
-            quickHardware.Visibility = quickDevices.Visibility = Visibility.Visible;
-            quickScroll.ChangeView(null, 0, null, true);
-            var header = new Grid();
-            header.ColumnDefinitions.Add(new ColumnDefinition());
-            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var title = page switch
+            quickDevices.Children.Clear();
+            bool enabled = module.GetProperty("enabled").GetBoolean();
+            quickDevices.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+            if (!enabled)
             {
-                "home" => "HyperFluent", "hardware" => "性能与硬件", "devices" => "我的设备",
-                "device" => "设备详情", "share" => "小米互传", "handoff" => "应用接力",
-                "netCollab" => "热点共享",
-                "earphone" => "耳机设置",
-                _ => FeaturesNav.MenuItems.OfType<NavigationViewItem>().First(item => (string)item.Tag == page).Content.ToString()!
-            };
-            var avatar = page == "home" ? new ContentControl { Content = AccountAvatar(22) } : null;
-            var left = avatar != null ? QuickLink("账号设置", avatar, () => { Reopen([]); ViewAccount(this, new RoutedEventArgs()); })
-                : QuickLink(title, "\uE72B", () => OpenQuickPage(page == "device" ? deviceParent : "home"));
-            header.Children.Add(left);
-            var right = page == "home" ? QuickLink(title, "\uE8A7", () => Reopen([]))
-                : QuickLink("刷新", "\uE72C", () => OpenQuickPage(page, device, deviceParent));
-            if (page == "home") AutomationProperties.SetName(right, "打开 HyperFluent");
-            Grid.SetColumn(right, 1);
-            header.Children.Add(right);
-            quickBody.Children.Add(header);
-            quickBody.Children.Add(quickNotice);
-            if (page is "home" or "devices")
-            {
-                quickPowerTip ??= QuickLink("互联节能 · 设置", Art.Icon("powerSaver", 20), () => OpenQuickPage("connection"));
-                UpdatePowerTip();
-                quickBody.Children.Add(quickPowerTip);
-            }
-            if (page == "earphone")
-            {
-                quickBody.Children.Add(quickSettings);
-                await LoadEarphoneSettings();
-                return;
-            }
-            if (page is "home" or "hardware")
-            {
-                quickBody.Children.Add(quickHardware);
-                if (page == "home")
+                quickSettings.Children.Add(ModuleRow(page, module, refresh: async () =>
                 {
-                    quickBody.Children.Add(quickDevices);
-                    quickBody.Children.Add(QuickTools());
-                }
-                await LoadHardware();
-                if (page == "hardware" || quickWindow != window) return;
-            }
-            if (!manager.Ready) await manager.ConnectAsync();
-            if (quickWindow != window) return;
-            if (manager.ManagedRuntime && ManagerRuntime.Interconnect.Any(name => manager.Services[name] != "running"))
-            {
-                quickBody.Children.Add(QuickLink("启用互联服务", "\uE713", () =>
-                {
-                    Reopen([]);
-                    Nav.SelectedItem = RuntimeNav;
+                    await LoadQuickSettings(page);
+                    await RefreshSettingPages(page == "netCollab" ? "connection" : page, quickSettings.XamlRoot);
                 }));
                 return;
             }
-            if (page is "home" or "devices" or "device" or "smartDesktop" or "padMirrorClone" or "padMirrorExtend" or "padShare")
-            {
-                if (page != "home") quickBody.Children.Add(quickDevices);
-                await LoadDevices();
-                if (avatar != null && quickWindow == window && profile == null) _ = LoadRunningProfile(avatar);
-                if (quickWindow != window || page is "home" or "devices" or "device") return;
-            }
-            quickBody.Children.Add(page == "handoff" ? quickSwitches : quickSettings);
-            if (page == "netCollab") quickBody.Children.Add(quickDevices);
-            await LoadQuickSettings(page, fromTile);
-        });
-    }
-
-    private async Task LoadQuickSettings(string page, bool fromTile = false)
-    {
-        if (page == "handoff")
-        {
-            quickSwitches.Children.Clear();
-            await AddHandoffSwitch(quickSwitches);
+            quickSettings.Children.Add(new TextBlock { Text = "选择设备", Style = (Style)Root.Resources["Detail"] });
+            await LoadDevices();
         }
         else if (page == "share")
         {
             quickSettings.Children.Clear();
             await QuickShare();
         }
-        else if (page == "netCollab") await QuickHotspot(fromTile);
         else await LoadInterconnectSettings(page, quickSettings);
+    }
+
+    private async Task PickQuickFiles()
+    {
+        var window = quickWindow!;
+        var picker = new Windows.Storage.Pickers.FileOpenPicker { FileTypeFilter = { "*" } };
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(window));
+        var picked = await picker.PickMultipleFilesAsync();
+        if (picked.Count > 0 && quickWindow == window) pendingFiles = new SendSelection(picked.Select(file => file.Path).ToArray());
     }
 
     private async Task QuickShare()
@@ -341,13 +396,7 @@ public sealed partial class MainWindow
                 PasteFileSelection(quickWindow);
             };
             send.KeyboardAccelerators.Add(shortcut);
-            send.Click += async (_, _) => await Execute(async () =>
-            {
-                var picker = new Windows.Storage.Pickers.FileOpenPicker { FileTypeFilter = { "*" } };
-                WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(quickWindow!));
-                var picked = await picker.PickMultipleFilesAsync();
-                if (picked.Count > 0 && quickWindow != null) pendingFiles = new SendSelection(picked.Select(file => file.Path).ToArray());
-            });
+            send.Click += async (_, _) => await Execute(PickQuickFiles);
             rows.Children.Add(send);
             rows.Children.Add(QuickLink("打开接收目录", Art.Icon("receive", 22), () => OpenFolder(this, new RoutedEventArgs())));
             rows.Children.Add(QuickLink("传输任务与更多设置", Art.Icon("tasks", 22), ViewTasks));

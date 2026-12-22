@@ -17,12 +17,13 @@ public sealed partial class MainWindow
             hotspots.Remove(id);
     }
 
+    private int HotspotCode(DeviceEntry device) => device.Aliases.Select(alias => hotspots.GetValueOrDefault(alias, -1))
+        .FirstOrDefault(code => code != -1, -1);
+
     private (string Detail, string Label, string ShortLabel, string? Command) HotspotState(DeviceEntry device)
     {
         if (hotspotChanges.ContainsKey(device.Id)) return ("等待热点响应…", "", "", null);
-        int status = device.Aliases.Select(alias => hotspots.GetValueOrDefault(alias, -1))
-            .FirstOrDefault(code => code != -1, -1);
-        return status switch
+        return HotspotCode(device) switch
         {
             -1 or 1 => ("", "连接手机网络", "连接", "netcollab.connect"),
             0 => ("正在自动连接热点", "断开手机网络", "断开", "netcollab.disconnect"),
@@ -38,18 +39,12 @@ public sealed partial class MainWindow
     private static string HotspotName(DeviceEntry device) =>
         device.Find("name", "deviceName", "modelName", "deviceModelName", "model") ?? device.Id;
 
-    private async Task ChangeHotspot(DeviceEntry device, string command, XamlRoot owner)
+    private async Task ChangeHotspot(DeviceEntry device, string command)
     {
-        string name = HotspotName(device);
         bool connect = command == "netcollab.connect";
-        string message = connect ? $"将开启并连接「{name}」的热点，可能产生移动数据费用。"
-            : $"将断开连接并关闭「{name}」的热点。";
         var action = HotspotState(device);
-        if (action.Command != command || !await Confirm(action.Label, message, "继续", owner)) return;
-        var current = liveDevices ?? (liveConnections is { } list && lastDevices is { } catalog
-            ? DeviceEntry.MatchConnections(list, catalog) : lastDevices);
-        if (current == null || !current.Value.EnumerateArray().Select(item => new DeviceEntry(item))
-            .Any(item => item.Id == device.Id && item.Has("hotspot", 2)) || HotspotState(device) != action)
+        if (action.Command != command || lastCached ||
+            !CurrentDevices().Any(item => item.Id == device.Id && item.Has("hotspot", 2)))
             throw new InvalidOperationException("设备或热点状态已变化，请重新选择。");
 
         string id = device.Id;
@@ -82,36 +77,8 @@ public sealed partial class MainWindow
         await deadline;
         if (hotspotChanges.GetValueOrDefault(id).Deadline != deadline) return;
         hotspotChanges.Remove(id);
-        DisplayDevices(lastDevices!.Value, lastCached);
+        if (lastDevices.HasValue) DisplayDevices(lastDevices.Value, lastCached);
         Show($"「{label}」在 30 秒内未收到结果，请检查手机网络后刷新。", InfoBarSeverity.Warning);
-    }
-
-    private async Task QuickHotspot(bool fromTile)
-    {
-        var window = quickWindow;
-        var module = (await manager.InvokeAsync("featureSettings.getFeature", new { feature = "netCollab" })).GetProperty("feature");
-        if (quickWindow != window) return;
-        quickSettings.Children.Clear();
-        quickDevices.Children.Clear();
-        void SetEnabled(bool enabled) => quickDevices.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
-        SetEnabled(module.GetProperty("enabled").GetBoolean());
-        quickSettings.Children.Add(ModuleRow("netCollab", module, SetEnabled, async () =>
-        {
-            if (quickDevices.Visibility == Visibility.Visible) await LoadDevices();
-            await RefreshSettingPages("connection", quickSettings.XamlRoot);
-        }));
-        if (quickDevices.Visibility != Visibility.Visible) return;
-        if (!fromTile || lastDevices == null || lastCached)
-        {
-            await LoadDevices();
-            if (quickWindow != window) return;
-        }
-        else DisplayHotspots(DeviceEntry.Merge(lastDevices.Value, pinnedDevices), quickDevices);
-        if (!fromTile || lastCached || lastDevices == null || dismissInactiveQuick) return;
-        var candidates = lastDevices.Value.EnumerateArray().Select(item => new DeviceEntry(item))
-            .Where(device => device.Has("hotspot", 2)).ToList();
-        if (candidates.Count == 1 && HotspotState(candidates[0]).Command is { } command)
-            await ChangeHotspot(candidates[0], command, quickScroll.XamlRoot);
     }
 
     private void DisplayHotspots(List<DeviceEntry> devices, StackPanel panel)
@@ -131,7 +98,7 @@ public sealed partial class MainWindow
             {
                 var button = new Button { Content = state.ShortLabel };
                 AutomationProperties.SetName(button, $"{state.Label} · {name}");
-                button.Click += async (_, _) => await Execute(() => ChangeHotspot(device, command, panel.XamlRoot));
+                button.Click += async (_, _) => await Execute(() => ChangeHotspot(device, command));
                 actions.Children.Add(button);
             }
             panel.Children.Add(Row(name, state.Detail.Length == 0 ? "可连接" : state.Detail, actions, out _, device.Icon, 32));

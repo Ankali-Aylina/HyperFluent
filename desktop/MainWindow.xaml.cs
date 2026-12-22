@@ -746,9 +746,9 @@ public sealed partial class MainWindow : Window
                 if (Share.Visibility != Visibility.Visible && pendingFiles == null) await LoadTargets();
                 return;
             }
-            if (lastDevices == null && quickBody.Children.Contains(quickDevices) && quickPage != "netCollab") await LoadDevices();
-            if (quickWindow != null && quickPage != "earphone" &&
-                (quickBody.Children.Contains(quickSwitches) || quickBody.Children.Contains(quickSettings)))
+            if (lastDevices == null && quickPage is "home" or "device" or "devices") await LoadDevices();
+            if (quickWindow != null && quickPage == "home") await ReadQuickSwitches();
+            if (quickWindow != null && quickPage != "earphone" && quickBody.Children.Contains(quickSettings))
                 await LoadQuickSettings(quickPage);
         }
     }
