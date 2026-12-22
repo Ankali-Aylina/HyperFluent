@@ -8,6 +8,9 @@ try {
     if ((Test-Path -LiteralPath $output) -or (Test-Path -LiteralPath "$output.zip") -or (Test-Path -LiteralPath "$output.msi")) {
         throw "请指定新的发布目录，已有文件保留在 $Destination"
     }
+    $coreVersion = (cargo metadata --no-deps --locked --format-version 1 | ConvertFrom-Json).packages[0].version
+    if ($LASTEXITCODE -ne 0) { throw '无法读取 Rust 核心版本' }
+    if ($coreVersion -ne $version) { throw "Rust 核心 $coreVersion 与桌面 $version 版本不一致" }
     & "$PSScriptRoot\midrop\Prepare.ps1"
     $extensionVersion = ([xml](Get-Content -LiteralPath midrop/target/source/AppxManifest.xml -Raw)).Package.Identity.Version
     if ($extensionVersion -ne "$version.0") { throw "MiDropExt $extensionVersion 与桌面 $version 版本不一致" }
