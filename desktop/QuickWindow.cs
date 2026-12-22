@@ -367,8 +367,7 @@ public sealed partial class MainWindow
     private async Task PickQuickFiles()
     {
         var window = quickWindow!;
-        var picker = new Windows.Storage.Pickers.FileOpenPicker { FileTypeFilter = { "*" } };
-        WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(window));
+        var picker = new Microsoft.Windows.Storage.Pickers.FileOpenPicker(window.AppWindow.Id);
         var picked = await picker.PickMultipleFilesAsync();
         if (picked.Count > 0 && quickWindow == window) pendingFiles = new SendSelection(picked.Select(file => file.Path).ToArray());
     }

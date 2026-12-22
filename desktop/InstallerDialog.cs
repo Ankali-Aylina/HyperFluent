@@ -1,7 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using System.Runtime.InteropServices;
-using Windows.Storage.Pickers;
+using Microsoft.Windows.Storage.Pickers;
 
 namespace HyperFluent.Desktop;
 
@@ -69,8 +69,7 @@ public sealed partial class MainWindow
         var source = ((ComboBoxItem)sources.SelectedItem).Tag as string;
         if (choice == ContentDialogResult.Secondary)
         {
-            var picker = new FileOpenPicker { FileTypeFilter = { ".exe", ".zip" } };
-            WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(owner));
+            var picker = new FileOpenPicker(owner.AppWindow.Id) { FileTypeFilter = { ".exe", ".zip" } };
             var file = await picker.PickSingleFileAsync();
             if (file == null) return null;
             source = file.Path;

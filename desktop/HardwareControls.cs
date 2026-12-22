@@ -3,7 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using System.Text.Json;
-using Windows.Storage.Pickers;
+using Microsoft.Windows.Storage.Pickers;
 
 namespace HyperFluent.Desktop;
 
@@ -111,8 +111,7 @@ public sealed partial class MainWindow
 
     private async Task ImportHardwarePlugin()
     {
-        var picker = new FileOpenPicker { FileTypeFilter = { ".zip", ".dll" } };
-        WinRT.Interop.InitializeWithWindow.Initialize(picker, handle);
+        var picker = new FileOpenPicker(AppWindow.Id) { FileTypeFilter = { ".zip", ".dll" } };
         var file = await picker.PickSingleFileAsync();
         if (file == null) return;
         try

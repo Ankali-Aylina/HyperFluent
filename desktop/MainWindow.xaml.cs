@@ -10,7 +10,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.Win32;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Graphics;
-using Windows.Storage.Pickers;
+using Microsoft.Windows.Storage.Pickers;
 
 namespace HyperFluent.Desktop;
 
@@ -312,7 +312,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception error) when (IsOperationError(error))
         {
-            Show(error.Message, InfoBarSeverity.Error);
+            Show(string.IsNullOrWhiteSpace(error.Message) ? $"操作未完成（0x{error.HResult:X8}）。" : error.Message, InfoBarSeverity.Error);
         }
         finally
         {
@@ -837,8 +837,7 @@ public sealed partial class MainWindow : Window
 
     private async void ChangeFolder(object sender, RoutedEventArgs args) => await Execute(async () =>
     {
-        var picker = new FolderPicker { FileTypeFilter = { "*" } };
-        WinRT.Interop.InitializeWithWindow.Initialize(picker, handle);
+        var picker = new FolderPicker(AppWindow.Id);
         var selected = await picker.PickSingleFolderAsync();
         if (selected == null) return;
         if (!Directory.Exists(selected.Path))
@@ -1031,16 +1030,14 @@ public sealed partial class MainWindow : Window
 
     private async Task PickFilesAsync()
     {
-        var picker = new FileOpenPicker { FileTypeFilter = { "*" } };
-        WinRT.Interop.InitializeWithWindow.Initialize(picker, handle);
+        var picker = new FileOpenPicker(AppWindow.Id);
         var picked = await picker.PickMultipleFilesAsync();
         if (picked.Count > 0) SelectFiles(picked.Select(file => file.Path));
     }
 
     private async void ChooseFolder(object sender, RoutedEventArgs args) => await Execute(async () =>
     {
-        var picker = new FolderPicker { FileTypeFilter = { "*" } };
-        WinRT.Interop.InitializeWithWindow.Initialize(picker, handle);
+        var picker = new FolderPicker(AppWindow.Id);
         var folder = await picker.PickSingleFolderAsync();
         if (folder != null) SelectFiles([folder.Path]);
     });

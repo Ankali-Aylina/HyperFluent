@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Win32;
-using Windows.Storage.Pickers;
+using Microsoft.Windows.Storage.Pickers;
 
 namespace HyperFluent.Desktop;
 
@@ -284,8 +284,7 @@ public sealed partial class MainWindow
         string? directory;
         if (choice == ContentDialogResult.Secondary)
         {
-            var picker = new FolderPicker { FileTypeFilter = { "*" } };
-            WinRT.Interop.InitializeWithWindow.Initialize(picker, handle);
+            var picker = new FolderPicker(AppWindow.Id);
             directory = (await picker.PickSingleFolderAsync())?.Path;
         }
         else directory = await PrepareWithProgress(this, "准备 MIPCPlus", "GitHub", MipcPlusPackage.PrepareAsync);
@@ -357,8 +356,7 @@ public sealed partial class MainWindow
     private async Task ChooseXiaoaiDirectory(string action)
     {
         var cli = RequireMipcCli();
-        var picker = new FolderPicker { FileTypeFilter = { "*" } };
-        WinRT.Interop.InitializeWithWindow.Initialize(picker, handle);
+        var picker = new FolderPicker(AppWindow.Id);
         var selected = await picker.PickSingleFolderAsync();
         if (selected == null) return;
         string label = action == "apply" ? "应用" : "还原";
