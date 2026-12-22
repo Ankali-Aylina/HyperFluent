@@ -79,7 +79,7 @@ public sealed partial class MainWindow
                     enabled.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) break;
                 Dispatch(() =>
                 {
-                    if (!ClipboardNav.Equals(Nav.SelectedItem) && !quickTiles.ContainsKey("clipboardSync") && !(quickWindow != null && quickFiles == null && quickPage == "clipboardSync")) return;
+                    if (!ClipboardNav.Equals(Nav.SelectedItem) && !(quickWindow != null && quickFiles == null && quickPage == "clipboardSync")) return;
                     refreshClipboardSwitch = true;
                     if (!changes.IsEnabled) changes.Start();
                 });

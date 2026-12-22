@@ -747,7 +747,7 @@ public sealed partial class MainWindow : Window
                 return;
             }
             if (lastDevices == null && quickPage is "home" or "device" or "devices") await LoadDevices();
-            if (quickWindow != null && quickPage == "home") await ReadQuickSwitches();
+            if (quickWindow != null && quickPage == "home") RefreshQuickTiles();
             if (quickWindow != null && quickPage != "earphone" && quickBody.Children.Contains(quickSettings))
                 await LoadQuickSettings(quickPage);
         }

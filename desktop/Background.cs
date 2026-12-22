@@ -512,7 +512,6 @@ public sealed partial class MainWindow
             batteries.Clear();
             hotspots.Clear();
             quickTargetsByTool.Clear();
-            quickHandoff = quickClipboard = false;
             hotspotChanges.Clear();
             rings.Clear();
             refreshTasks = refreshTargets = false;
@@ -746,11 +745,7 @@ public sealed partial class MainWindow
         liveDevices = null;
         await Execute(async () =>
         {
-            if (clipboardSwitch)
-            {
-                await RefreshSettingPages("clipboardSync");
-                if (quickTiles.ContainsKey("clipboardSync")) await ReadQuickSwitches();
-            }
+            if (clipboardSwitch) await RefreshSettingPages("clipboardSync");
             if (pins.HasValue) ApplyAccountDevices(pins);
             bool cached = false;
             if (reloadCatalog)

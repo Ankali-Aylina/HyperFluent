@@ -109,11 +109,6 @@ public sealed partial class MainWindow
             bool actual = await Read();
             changed?.Invoke(actual);
             await RefreshSettingPages(page, panel.XamlRoot);
-            if (read == "handoff.getSwitch" && quickTiles.ContainsKey("handoff"))
-            {
-                quickHandoff = actual;
-                RefreshQuickTiles();
-            }
             return actual;
         });
     });

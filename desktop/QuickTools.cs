@@ -31,7 +31,6 @@ public sealed partial class MainWindow
 
     private readonly Dictionary<string, string> quickTargetsByTool = [];
     private readonly Dictionary<string, (Button Button, FrameworkElement Indicator)> quickTiles = [];
-    private bool quickHandoff, quickClipboard;
 
     private bool ToolActive(DeviceEntry device, string tool) => tool switch
     {
@@ -66,8 +65,6 @@ public sealed partial class MainWindow
         {
             bool active = key switch
             {
-                "handoff" => quickHandoff,
-                "clipboardSync" => quickClipboard,
                 "cameraCooperation" => cameraConnected || openCameraDevices.Count > 0,
                 "share" => taskDetails.Count != 0,
                 _ => devices.Any(device => ToolActive(device, key))
@@ -86,23 +83,6 @@ public sealed partial class MainWindow
             ToolTipService.SetToolTip(button, pending ? "正在处理…" : key == "netCollab" && !active
                 ? "连接手机热点，可能产生移动数据费用" : active ? "已开启" : null);
         }
-    }
-
-    private async Task ReadQuickSwitches()
-    {
-        async Task<bool> Read(string key, string command, string field)
-        {
-            if (!quickTiles.TryGetValue(key, out var tile)) return false;
-            try { return (await manager.InvokeAsync(command, new { })).GetProperty(field).GetBoolean(); }
-            catch (ManagerRuntime.SettingUnavailable error)
-            {
-                AutomationProperties.SetHelpText(tile.Button, error.Message);
-                return false;
-            }
-        }
-        quickHandoff = await Read("handoff", "handoff.getSwitch", "on");
-        quickClipboard = await Read("clipboardSync", "relayBox.clipboardSync.getSwitch", "enabled");
-        RefreshQuickTiles();
     }
 
     private async Task RunQuickAction(string tool)
@@ -125,16 +105,6 @@ public sealed partial class MainWindow
         if (tool == "connection")
         {
             await LoadQuickPage("devices");
-            return;
-        }
-        if (tool == "handoff")
-        {
-            bool current = (await manager.InvokeAsync("handoff.getSwitch", new { })).GetProperty("on").GetBoolean();
-            await manager.InvokeAsync("handoff.setSwitch", new { on = !current });
-            quickHandoff = (await manager.InvokeAsync("handoff.getSwitch", new { })).GetProperty("on").GetBoolean();
-            RefreshQuickTiles();
-            await RefreshSettingPages("connection");
-            if (quickHandoff == current) Show("应用接力开关未生效。", InfoBarSeverity.Warning);
             return;
         }
         if (!Enabled(tool) || lastCached || lastDevices == null)
@@ -188,8 +158,19 @@ public sealed partial class MainWindow
             OpenClipboard();
             if (clipboard != null) quickWindow?.Close();
         }
+        else if (tool.Key == "handoff") OpenQuickToolSettings(tool.Key);
         else if (tool.Key == "cameraCooperation") OpenQuickPage(tool.Key);
         else await Execute(() => RunQuickAction(tool.Key));
+    }
+
+    private void OpenQuickToolSettings(string key)
+    {
+        Reopen([], refreshHome: false);
+        if (key == "share") OpenReceiverSettings();
+        else if (key == "handoff") OpenTool(ConnectionNav, PageSection.Handoff);
+        else if (key == "netCollab") OpenTool(ConnectionNav, PageSection.Hotspot);
+        else OpenTool(FeaturesNav.MenuItems.OfType<NavigationViewItem>()
+            .First(item => (string)item.Tag == key), PageSection.Settings);
     }
 
     private StackPanel QuickTools()
@@ -283,19 +264,7 @@ public sealed partial class MainWindow
                         ActionItem("粘贴文件或图片", () => PasteFileSelection(quickWindow));
                         ActionItem("接收与传输", () => OpenQuickPage("share"));
                     }
-                    ActionItem("设置", () =>
-                    {
-                        Reopen([], refreshHome: false);
-                        if (tool.Key == "share")
-                        {
-                            OpenReceiverSettings();
-                            return;
-                        }
-                        if (tool.Key == "handoff") OpenTool(ConnectionNav, PageSection.Handoff);
-                        else if (tool.Key == "netCollab") OpenTool(ConnectionNav, PageSection.Hotspot);
-                        else OpenTool(FeaturesNav.MenuItems.OfType<NavigationViewItem>()
-                            .First(item => (string)item.Tag == tool.Key), PageSection.Settings);
-                    });
+                    ActionItem("设置", () => OpenQuickToolSettings(tool.Key));
                     button.ContextFlyout = menu;
                 }
                 if (editing && index >= 0)

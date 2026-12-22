@@ -242,7 +242,6 @@ public sealed partial class MainWindow
         var window = quickWindow!;
         quickPage = page;
         quickTiles.Clear();
-        quickHandoff = quickClipboard = false;
         if (page != "earphone") selectedEarphone = null;
         quickDevice = device;
         quickBody.Children.Clear();
@@ -315,8 +314,7 @@ public sealed partial class MainWindow
             if (avatar != null && quickWindow == window)
             {
                 if (profile == null) _ = LoadRunningProfile(avatar);
-                await ReadQuickSwitches();
-                if (quickWindow == window) FitQuickHome(window);
+                FitQuickHome(window);
             }
             return;
         }
