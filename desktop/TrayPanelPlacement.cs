@@ -4,10 +4,9 @@ namespace HyperFluent.Desktop;
 
 internal static class TrayPanelPlacement
 {
-    internal static RectInt32 Bounds(RectInt32 monitor, RectInt32 localWork, System.Drawing.Point? anchor,
+    internal static RectInt32 Bounds(RectInt32 monitor, RectInt32 work, System.Drawing.Point? anchor,
         int width, int height, int margin)
     {
-        var work = new RectInt32(monitor.X + localWork.X, monitor.Y + localWork.Y, localWork.Width, localWork.Height);
         int right = work.X + work.Width, bottom = work.Y + work.Height;
         width = Math.Min(width, work.Width - 2 * margin);
         height = Math.Min(height, work.Height - 2 * margin);
