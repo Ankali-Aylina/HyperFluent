@@ -1,0 +1,243 @@
+using System.Text.Json;
+using HyperFluent.Desktop;
+using Windows.Graphics;
+using Point = System.Drawing.Point;
+
+namespace HyperFluent.Tests.Panel;
+
+internal static class Program
+{
+    private static int checks;
+    private static int failures;
+
+    private static int Main()
+    {
+        PlacementChecks();
+        PadConnectionChecks();
+        DeviceSessionChecks();
+        TransferChecks();
+        Console.WriteLine(failures == 0 ? $"PASS {checks} checks" : $"FAIL {failures} of {checks} checks");
+        return failures == 0 ? 0 : 1;
+    }
+
+    private static void TransferChecks()
+    {
+        var facts = new TransferFacts();
+        TransferUpdate Event(string action, object payload)
+        {
+            string method = $"smartshare.midrop.event.{action}";
+            var update = TransferUpdate.Parse(method, JsonSerializer.SerializeToElement(payload))!;
+            facts.Observe(method, update);
+            return update;
+        }
+        var key = ("test", 1);
+        var received = Event("taskCreated", new { task = new
+        {
+            deviceId = "test", taskId = 1, taskType = 1, nounce = 54, filesTotalSize = 65,
+            files = new[] { new { fileName = @"C:\fixture\report.pdf" } }, foundByLyra = true
+        }});
+        Check("incoming single file", received is { Receiving: true, Icon: "pdf" });
+        var progress = Event("updateProgress", new { deviceId = "test", taskId = 1, totalProgress = 66, currentProgress = 90 });
+        Check("progress clamped", progress.Progress is { Current: 66, Fraction: 1 });
+        var finished = Event("taskSucceeded", new { task = new { deviceId = "test", taskId = 1, filesTotalSize = 0 } });
+        Check("latest completed row keeps size", finished.State == 12 &&
+            facts.Read(key, 54, 1, null, 12, null) == ("report.pdf", 66L));
+        Check("task IDs do not leak across devices", facts.Read(("other", 1), 54, 1, null, null, null) == default);
+        Check("task reuse clears old data", facts.Read(key, 55, 1, null, null, null) == default);
+        Event("taskCreated", new { task = new { deviceId = "test", taskId = 1, taskType = 0, filesTotalSize = 120 } });
+        Check("direction change clears old total", facts.Read(key, null, 1, null, null, null).Total == null);
+        var failure = Event("taskFailed", new { deviceId = "test", taskId = 1, error = 7, receive = false });
+        Check("outgoing task error", failure is { State: 6, Receiving: false, Error: 7 });
+        Check("unknown total not division by zero",
+            TransferProgress.Read(JsonSerializer.SerializeToElement(new { totalProgress = 0 })) == null);
+    }
+
+    private static void Check(string name, bool condition, string detail = "")
+    {
+        checks++;
+        if (condition) return;
+        failures++;
+        Console.WriteLine(detail.Length == 0 ? $"FAIL {name}" : $"FAIL {name}: {detail}");
+    }
+
+    private static void Placement(string name, RectInt32 monitor, RectInt32 work, Point? anchor,
+        int width, int height, int margin, int expectedX, int expectedY, int expectedWidth, int expectedHeight)
+    {
+        RectInt32 actual = TrayPanelPlacement.Bounds(monitor, work, anchor, width, height, margin);
+        bool matches = actual.X == expectedX && actual.Y == expectedY &&
+            actual.Width == expectedWidth && actual.Height == expectedHeight;
+        Check(name, matches,
+            $"expected ({expectedX},{expectedY},{expectedWidth},{expectedHeight}), actual ({actual.X},{actual.Y},{actual.Width},{actual.Height})");
+    }
+
+    private static void PlacementChecks()
+    {
+        RectInt32 hundredMonitor = new(0, 0, 1920, 1080);
+        Placement("100% left edge", hundredMonitor, hundredMonitor, new(4, 540), 328, 568, 20, 24, 256, 328, 568);
+        Placement("100% right edge", hundredMonitor, hundredMonitor, new(1916, 540), 328, 568, 20, 1568, 256, 328, 568);
+        Placement("100% top edge", hundredMonitor, hundredMonitor, new(960, 4), 328, 568, 20, 796, 24, 328, 568);
+        Placement("100% bottom edge", hundredMonitor, hundredMonitor, new(960, 1076), 328, 568, 20, 796, 488, 328, 568);
+        Placement("100% default", hundredMonitor, hundredMonitor, null, 328, 568, 20, 1572, 492, 328, 568);
+
+        RectInt32 hundredFiftyMonitor = new(0, 0, 2880, 1620);
+        Placement("150% left edge", hundredFiftyMonitor, hundredFiftyMonitor, new(6, 810), 492, 852, 30, 36, 384, 492, 852);
+        Placement("150% right edge", hundredFiftyMonitor, hundredFiftyMonitor, new(2874, 810), 492, 852, 30, 2352, 384, 492, 852);
+        Placement("150% top edge", hundredFiftyMonitor, hundredFiftyMonitor, new(1440, 6), 492, 852, 30, 1194, 36, 492, 852);
+        Placement("150% bottom edge", hundredFiftyMonitor, hundredFiftyMonitor, new(1440, 1614), 492, 852, 30, 1194, 732, 492, 852);
+        Placement("150% default", hundredFiftyMonitor, hundredFiftyMonitor, null, 492, 852, 30, 2358, 738, 492, 852);
+
+        RectInt32 twoHundredMonitor = new(0, 0, 3840, 2160);
+        Placement("200% left edge", twoHundredMonitor, twoHundredMonitor, new(8, 1080), 656, 1136, 40, 48, 512, 656, 1136);
+        Placement("200% right edge", twoHundredMonitor, twoHundredMonitor, new(3832, 1080), 656, 1136, 40, 3136, 512, 656, 1136);
+        Placement("200% top edge", twoHundredMonitor, twoHundredMonitor, new(1920, 8), 656, 1136, 40, 1592, 48, 656, 1136);
+        Placement("200% bottom edge", twoHundredMonitor, twoHundredMonitor, new(1920, 2152), 656, 1136, 40, 1592, 976, 656, 1136);
+        Placement("200% default", twoHundredMonitor, twoHundredMonitor, null, 656, 1136, 40, 3144, 984, 656, 1136);
+
+        RectInt32 secondary = new(-2560, 0, 2560, 1600);
+        Placement("secondary left edge", secondary, secondary, new(-2558, 800), 492, 852, 30, -2528, 374, 492, 852);
+        Placement("secondary right edge", secondary, secondary, new(-2, 800), 492, 852, 30, -524, 374, 492, 852);
+        Placement("secondary top edge", secondary, secondary, new(-1280, 2), 492, 852, 30, -1526, 32, 492, 852);
+        Placement("secondary bottom edge", secondary, secondary, new(-1280, 1598), 492, 852, 30, -1526, 716, 492, 852);
+        Placement("secondary default", secondary, secondary, null, 492, 852, 30, -522, 718, 492, 852);
+        Placement("absolute work area without double offset", secondary, secondary, null, 492, 583, 30, -522, 987, 492, 583);
+
+        Placement("secondary left appbar", secondary, new(-2488, 0, 2488, 1600), new(-2524, 1588), 492, 583, 30,
+            -2458, 987, 492, 583);
+        Placement("secondary top appbar", secondary, new(-2560, 72, 2560, 1528), new(-12, 36), 492, 583, 30,
+            -522, 102, 492, 583);
+        Placement("secondary right appbar", secondary, new(-2560, 0, 2488, 1600), new(-36, 1588), 492, 583, 30,
+            -594, 987, 492, 583);
+        Placement("secondary bottom appbar", secondary, new(-2560, 0, 2560, 1528), new(-12, 1564), 492, 583, 30,
+            -522, 915, 492, 583);
+
+        Placement("autohide left", hundredMonitor, hundredMonitor, new(10, 500), 328, 568, 20, 30, 216, 328, 568);
+        Placement("autohide bottom", hundredMonitor, hundredMonitor, new(905, 1079), 328, 568, 20, 741, 491, 328, 568);
+        Placement("taskbar click below work area", hundredMonitor, new(0, 0, 1920, 1040), new(710, 1050), 328, 568, 20,
+            546, 452, 328, 568);
+        Placement("small work area", new(0, 0, 340, 500), new(0, 0, 340, 460), new(312, 483), 328, 568, 20,
+            20, 20, 300, 420);
+        Placement("negative origin", new(-1920, -300, 1920, 1080), new(-1920, -300, 1920, 1032), new(-350, 761),
+            328, 568, 20, -514, 144, 328, 568);
+        Placement("outside negative origin", new(-1920, -300, 1920, 1080), new(-1920, -300, 1920, 1032), new(-2100, 902),
+            328, 568, 20, -1900, 144, 328, 568);
+    }
+
+    private static void PadConnectionChecks()
+    {
+        PadConnection twoMonitors = new(2, null);
+        string? warning = twoMonitors.Warning(true);
+        Check("cast with two monitors warns", warning != null && warning.Contains("2 台显示器") &&
+            warning.Contains("请断开多余显示器"), warning ?? "null");
+        Check("two monitors without casting is quiet", twoMonitors.Warning(false) == null);
+        Check("single monitor is quiet", new PadConnection(1, null).Warning(true) == null);
+        Check("single monitor keeps driver issue", new PadConnection(1, "驱动异常").Warning(true) == "驱动异常");
+        Check("unknown monitor count keeps driver issue", new PadConnection(null, "无法检查").Warning(true) == "无法检查");
+        string? combined = new PadConnection(2, "驱动异常").Warning(true);
+        Check("cast warning keeps driver issue", combined != null && combined.StartsWith("检测到 2 台显示器") &&
+            combined.EndsWith("\n驱动异常"), combined ?? "null");
+    }
+
+    private static void DeviceSessionChecks()
+    {
+        DeviceEntry pad = Device("""{"deviceId":"pad","deviceType":"2","features":["padMirror","padShare"]}""");
+        DeviceEntry phone = Device("""{"deviceId":"one","deviceType":"1","idhash":"hash-one","features":["mirror",3]}""");
+        DeviceEntry otherPhone = Device("""{"deviceId":"two","deviceType":"1","idhash":"hash-two","features":["mirror",3]}""");
+        DeviceEntry television = Device("""{"deviceId":"tv","deviceType":"4","features":["mirror",3]}""");
+        DeviceEntry hotspot = Device("""{"deviceId":"hot","deviceType":"1","features":["hotspot",2]}""");
+        DeviceEntry noHotspot = Device("""{"deviceId":"plain","deviceType":"1","features":["mirror",3]}""");
+        DeviceEntry numericHotspot = Device("""{"deviceId":"hotn","deviceType":"1","features":[2]}""");
+
+        Check("pad supports mirror and keyboard share", CollaborationAction.Supports(pad, "padMirrorClone") &&
+            CollaborationAction.Supports(pad, "padMirrorExtend") &&
+            CollaborationAction.Supports(pad, "padShare") && !CollaborationAction.Supports(pad, "smartDesktop"));
+        Check("phone mirror 3 supports smart desktop", CollaborationAction.Supports(phone, "smartDesktop"));
+        Check("television is not a smart desktop target", !CollaborationAction.Supports(television, "smartDesktop"));
+        Check("hotspot 2 supports network collaboration", CollaborationAction.Supports(hotspot, "netCollab"));
+        Check("device without hotspot is not network collaboration", !CollaborationAction.Supports(noHotspot, "netCollab"));
+        Check("numeric hotspot feature 2 is accepted", numericHotspot.Has("hotspot", 2));
+
+        CollaborationAction[] idlePad = CollaborationAction.Available(pad, null, false, null, null).ToArray();
+        Check("idle pad offers mirror, extend and share", idlePad.Length == 3 &&
+            idlePad[0].Tool == "padMirrorClone" && idlePad[0].Command == "padshare.coop.dropToPad" && idlePad[0].CastMode == 0 &&
+            idlePad[1].Tool == "padMirrorExtend" && idlePad[1].Command == "padshare.coop.dropToPad" && idlePad[1].CastMode == 1 &&
+            idlePad[2].Tool == "padShare" && idlePad[2].Command == "padshare.share.start", Format(idlePad));
+        JsonElement cloneParameters = JsonSerializer.SerializeToElement(idlePad[0].Parameters);
+        JsonElement extendParameters = JsonSerializer.SerializeToElement(idlePad[1].Parameters);
+        JsonElement shareParameters = JsonSerializer.SerializeToElement(idlePad[2].Parameters);
+        Check("mirror requests clone mode", cloneParameters.GetProperty("deviceId").GetString() == "pad" &&
+            cloneParameters.GetProperty("projectStatus").GetInt32() == 0, cloneParameters.ToString());
+        Check("extend requests extend mode", extendParameters.GetProperty("projectStatus").GetInt32() == 1,
+            extendParameters.ToString());
+        Check("share does not preempt another session", !shareParameters.GetProperty("canPreemptOther").GetBoolean(),
+            shareParameters.ToString());
+
+        CollaborationAction[] activePad = CollaborationAction.Available(pad, "屏幕扩展", true, null, null).ToArray();
+        Check("active pad only offers exits", activePad.Length == 2 &&
+            activePad[0].Tool == "padMirrorExtend" && activePad[0].Command == "padshare.coop.castExit" &&
+            activePad[1].Tool == "padShare" && activePad[1].Command == "padshare.share.exit", Format(activePad));
+        CollaborationAction[] mirroredPad = CollaborationAction.Available(pad, "屏幕镜像", false, null, null).ToArray();
+        Check("mirrored pad exits clone mode", mirroredPad.Length == 1 && mirroredPad[0].Tool == "padMirrorClone" &&
+            mirroredPad[0].Command == "padshare.coop.castExit", Format(mirroredPad));
+        CollaborationAction[] sharedPad = CollaborationAction.Available(pad, null, true, null, null).ToArray();
+        Check("shared mouse exits keyboard share", sharedPad.Length == 1 && sharedPad[0].Tool == "padShare" &&
+            sharedPad[0].Command == "padshare.share.exit", Format(sharedPad));
+
+        CollaborationAction[] pendingExtend = CollaborationAction.Available(pad, null, false, "padshare.coop.dropToPad", 1)
+            .ToArray();
+        Check("pending extend offers cancel", pendingExtend.Length == 1 && pendingExtend[0].Tool == "padMirrorExtend" &&
+            pendingExtend[0].Command == "padshare.coop.castExit" && pendingExtend[0].Label == "取消投屏连接",
+            Format(pendingExtend));
+        CollaborationAction[] pendingClone = CollaborationAction.Available(pad, null, false, "padshare.coop.dropToPad", 0)
+            .ToArray();
+        Check("pending clone offers cancel", pendingClone.Length == 1 && pendingClone[0].Tool == "padMirrorClone" &&
+            pendingClone[0].Command == "padshare.coop.castExit", Format(pendingClone));
+        CollaborationAction[] pendingDesktop = CollaborationAction.Available(phone, null, false, "desktop.open", null)
+            .ToArray();
+        Check("pending desktop offers cancel", pendingDesktop.Length == 1 && pendingDesktop[0].Command == "desktop.close",
+            Format(pendingDesktop));
+
+        CollaborationAction[] desktop = CollaborationAction.Available(phone, null, false, null, null).ToArray();
+        JsonElement desktopParameters = desktop.Length == 1 ? JsonSerializer.SerializeToElement(desktop[0].Parameters) : default;
+        Check("phone opens smart desktop", desktop.Length == 1 && desktop[0].Command == "desktop.open" &&
+            desktopParameters.GetProperty("source").GetInt32() == 1, Format(desktop));
+        CollaborationAction[] activeDesktop = CollaborationAction.Available(phone, "妙享桌面", false, null, null).ToArray();
+        Check("active smart desktop offers close", activeDesktop.Length == 1 && activeDesktop[0].Command == "desktop.close",
+            Format(activeDesktop));
+
+        JsonElement catalog = JsonSerializer.SerializeToElement(new[]
+        {
+            new { deviceId = "one", deviceType = "1", features = new[] { "mirror", "3" } }
+        });
+        JsonElement pins = JsonSerializer.SerializeToElement(new
+        {
+            currentAccountId = "account",
+            accounts = new[]
+            {
+                new { accountId = "account", devices = new[] { new { deviceId = "one" }, new { deviceId = "two" } } }
+            }
+        });
+        List<DeviceEntry> merged = DeviceEntry.Merge(catalog, pins);
+        DeviceEntry online = merged.Single(device => device.Id == "one");
+        DeviceEntry offline = merged.Single(device => device.Id == "two");
+        Check("pinned missing device is offline", !online.Offline && offline.Offline);
+        Check("offline pinned device is not actionable", !CollaborationAction.Supports(offline, "smartDesktop"));
+
+        Check("remembered alias chooses target",
+            CollaborationAction.Target(new[] { phone, otherPhone }, "smartDesktop", device => false, "HASH-TWO")?.Id == "two");
+        Check("active target wins over remembered alias",
+            CollaborationAction.Target(new[] { phone, otherPhone }, "smartDesktop", device => device.Id == "one", "hash-two")?.Id == "one");
+        Check("single supported target is used",
+            CollaborationAction.Target(new[] { phone }, "smartDesktop", device => false, null)?.Id == "one");
+        Check("ambiguous targets are not guessed",
+            CollaborationAction.Target(new[] { phone, otherPhone }, "smartDesktop", device => false, null) == null);
+    }
+
+    private static DeviceEntry Device(string json)
+    {
+        using JsonDocument document = JsonDocument.Parse(json);
+        return new DeviceEntry(document.RootElement.Clone());
+    }
+
+    private static string Format(IEnumerable<CollaborationAction> actions) =>
+        string.Join("; ", actions.Select(action => $"{action.Tool}:{action.Command}:{action.CastMode?.ToString() ?? "-"}"));
+}

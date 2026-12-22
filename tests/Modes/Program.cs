@@ -1,0 +1,216 @@
+using System.Reflection;
+using HyperFluent.Desktop;
+using HyperFluent.Hardware;
+
+namespace HyperFluent.ModesTests;
+
+internal static class Program
+{
+    private static readonly MethodInfo GroupResolver =
+        typeof(XiaomiModes).GetMethod("GroupFor", BindingFlags.NonPublic | BindingFlags.Static)!;
+    private static readonly MethodInfo ChoiceBuilder =
+        typeof(XiaomiModes).GetMethod("Options", BindingFlags.NonPublic | BindingFlags.Static)!;
+    private static readonly List<string> Failures = [];
+
+    private static async Task<int> Main()
+    {
+        Run("BIOS model matching respects field priority and code boundaries", () =>
+        {
+            if (XiaomiModes.ModelFrom(["board tm2420-A", "TM2431"]) != "TM2420" ||
+                XiaomiModes.ModelFrom(["STM2420", "TM24200", "TM24", "TM2421B"]) != null)
+                throw new InvalidOperationException("Unexpected model detection");
+        });
+        Run("P58 tier keeps its choices on battery", () =>
+        {
+            RequireGroup("TM2429", false, "P58");
+            RequireGroup("TM2430", true, "P58");
+            RequireChoices("P58 adapter", Choices(Group("TM2429", false), true, true), [0, 10, 2]);
+            RequireChoices("P58 battery", Choices(Group("TM2429", false), false, false), [11, 10, 2]);
+        });
+        Run("modern capability outranks model groups", () =>
+        {
+            RequireGroup("TM2409", false, "Modern");
+            RequireGroup("TM2420", true, "Modern");
+            RequireGroup("TM2421", true, "Modern");
+        });
+        Run("TM2431 follows manager version", () =>
+        {
+            string savedVersion = ManagerRuntime.Version;
+            try
+            {
+                ManagerRuntime.Version = ManagerRuntime.DefaultVersion;
+                RequireGroup("TM2431", false, "Modern");
+                ManagerRuntime.Version = "6.0.0.39";
+                RequireGroup("TM2431", false, "Traditional");
+                RequireGroup("TM2431", true, "Modern");
+            }
+            finally
+            {
+                ManagerRuntime.Version = savedVersion;
+            }
+        });
+        Run("mode choices follow tier and adapter", () =>
+        {
+            RequireChoices("modern adapter rated", Choices(Group("TM2409", false), true, true), [0, 10, 3]);
+            RequireChoices("modern adapter unrated", Choices(Group("TM2409", false), true, false), [11, 10, 2]);
+            RequireChoices("modern battery", Choices(Group("TM2409", false), false, true), [11, 10, 2]);
+            RequireChoices("M59A2 adapter rated", Choices(Group("TM2420", false), true, true), [0, 1, 2]);
+            RequireChoices("M59A2 battery", Choices(Group("TM2420", false), false, false), [11, 1, 2]);
+            RequireChoices("M54 adapter rated", Choices(Group("TM2422", false), true, true), [0, 10, 2]);
+            RequireChoices("M54 battery", Choices(Group("TM2422", false), false, false), [11, 10, 2]);
+            RequireChoices("M59As adapter rated", Choices(Group("TM2417", false), true, true), [0, 1, 2]);
+            RequireChoices("M59As battery", Choices(Group("TM2417", false), false, false), [0, 1, 2]);
+            RequireChoices("traditional battery", Choices(Group("TM9999", false), false, false), [0, 1, 2, 3]);
+            RequireLabels("modern adapter rated labels", Labels(Group("TM2409", false), true, true), ["静谧", "智能", "狂暴"]);
+        });
+
+        await RunAsync("accepted mode codes read back", async () =>
+        {
+            foreach (int mode in new[] { 0, 1, 2, 3, 10, 11 })
+            {
+                ManagerRuntime manager = ModeManager(mode.ToString());
+                int current = await XiaomiModes.ReadModeAsync(manager);
+                Require(current == mode, $"mode {mode} returned {current}");
+            }
+        });
+        await RunAsync("unknown mode codes are rejected", async () =>
+        {
+            foreach (string literal in new[] { "4", "12", "-1", "\"auto\"", "null" })
+            {
+                ManagerRuntime manager = ModeManager(literal);
+                Exception error = await Capture(() => XiaomiModes.ReadModeAsync(manager));
+                Require(error is InvalidDataException, $"mode {literal} raised {error.GetType().Name}");
+            }
+        });
+        await RunAsync("managed runtime requires the device service", async () =>
+        {
+            ManagerRuntime manager = ModeManager("2");
+            manager.ManagedRuntime = true;
+            manager.Services["MiDeviceService"] = "stopped";
+            Exception error = await Capture(() => XiaomiModes.ReadModeAsync(manager));
+            Require(error is InvalidOperationException, $"service gate raised {error.GetType().Name}");
+            Require(error.Message.Contains("MiDeviceService"), error.Message);
+            Require(manager.Calls.Count == 0, "service gate ran after host calls");
+        });
+        await RunAsync("external service satisfies the gate", async () =>
+        {
+            ManagerRuntime manager = ModeManager("2");
+            manager.ManagedRuntime = true;
+            manager.Services["MiDeviceService"] = "external";
+            int current = await XiaomiModes.ReadModeAsync(manager);
+            Require(current == 2, $"external service returned {current}");
+        });
+        await RunAsync("connects before the first read", async () =>
+        {
+            ManagerRuntime manager = ModeManager("1");
+            manager.Ready = false;
+            int current = await XiaomiModes.ReadModeAsync(manager);
+            Require(manager.ConnectRequested, "read ran without connecting");
+            Require(current == 1, $"connected read returned {current}");
+        });
+        await RunAsync("power save confirmation follows the host flag", async () =>
+        {
+            Require(!await new XiaomiModes(new ManagerRuntime()).NeedsPowerSaveConfirmationAsync(2), "other modes asked");
+            Require(await Confirmation("0"), "0 did not ask");
+            Require(await Confirmation("False"), "False did not ask");
+            Require(!await Confirmation("1"), "1 asked");
+            Require(!await Confirmation("True"), "True asked");
+            ManagerRuntime manager = new();
+            manager.Reply("get_first_set_powersave", "{\"result\":\"maybe\"}");
+            Exception error = await Capture(() => new XiaomiModes(manager).NeedsPowerSaveConfirmationAsync(11));
+            Require(error is InvalidDataException, $"unknown flag raised {error.GetType().Name}");
+        });
+
+        Console.WriteLine(Failures.Count == 0 ? "ALL PASS" : $"FAILED {Failures.Count}: {string.Join(", ", Failures)}");
+        return Failures.Count == 0 ? 0 : 1;
+    }
+
+    private static ManagerRuntime ModeManager(string literal)
+    {
+        ManagerRuntime manager = new();
+        manager.Reply("get_workLoad_mode", $"{{\"mode\":{literal}}}");
+        return manager;
+    }
+
+    private static async Task<bool> Confirmation(string result)
+    {
+        ManagerRuntime manager = new();
+        manager.Reply("get_first_set_powersave", $"{{\"result\":\"{result}\"}}");
+        return await new XiaomiModes(manager).NeedsPowerSaveConfirmationAsync(11);
+    }
+
+    private static object Group(string model, bool modern) => GroupResolver.Invoke(null, [model, modern])!;
+
+    private static int[] Choices(object group, bool ac, bool rated) =>
+        Build(group, ac, rated).Select(option => option.Value).ToArray();
+
+    private static string[] Labels(object group, bool ac, bool rated) =>
+        Build(group, ac, rated).Select(option => option.Label).ToArray();
+
+    private static HardwareOption[] Build(object group, bool ac, bool rated) =>
+        (HardwareOption[])ChoiceBuilder.Invoke(null, [group, ac, rated])!;
+
+    private static void RequireGroup(string model, bool modern, string expected)
+    {
+        string actual = Group(model, modern).ToString()!;
+        if (actual != expected) throw new InvalidOperationException($"{model} resolved to {actual}, expected {expected}");
+    }
+
+    private static void RequireChoices(string note, int[] actual, int[] expected)
+    {
+        if (!actual.SequenceEqual(expected))
+            throw new InvalidOperationException($"{note}: got [{string.Join(",", actual)}], expected [{string.Join(",", expected)}]");
+    }
+
+    private static void RequireLabels(string note, string[] actual, string[] expected)
+    {
+        if (!actual.SequenceEqual(expected))
+            throw new InvalidOperationException($"{note}: got [{string.Join(",", actual)}], expected [{string.Join(",", expected)}]");
+    }
+
+    private static void Require(bool condition, string note)
+    {
+        if (!condition) throw new InvalidOperationException(note);
+    }
+
+    private static async Task<Exception> Capture(Func<Task> action)
+    {
+        try
+        {
+            await action();
+        }
+        catch (Exception error)
+        {
+            return error;
+        }
+        throw new InvalidOperationException("Expected the call to fail.");
+    }
+
+    private static void Run(string name, Action body)
+    {
+        try
+        {
+            body();
+            Console.WriteLine($"PASS {name}");
+        }
+        catch (Exception error)
+        {
+            Failures.Add(name);
+            Console.WriteLine($"FAIL {name}: {error.Message}");
+        }
+    }
+
+    private static async Task RunAsync(string name, Func<Task> body)
+    {
+        try
+        {
+            await body();
+            Console.WriteLine($"PASS {name}");
+        }
+        catch (Exception error)
+        {
+            Failures.Add(name);
+            Console.WriteLine($"FAIL {name}: {error.Message}");
+        }
+    }
+}
