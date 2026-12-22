@@ -1,0 +1,40 @@
+name: 硬件实测与适配
+description: 反馈小米原厂性能档位、机型插件或新机型的实测结果，成功与失败均可。
+labels: [hardware]
+body:
+  - type: markdown
+    attributes:
+      value: 请在标题中写明机型和功能。只提供机型代码，不要上传序列号、完整 BIOS 信息或未经遮挡的系统截图。
+  - type: input
+    id: model
+    attributes:
+      label: 电脑型号及机型代码
+      placeholder: 例如 REDMI Book 14 2025（TM2420）或 ThinkBook 14 G6+ AHP（21LF）
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: 版本与运行方式
+      description: 注明 HyperFluent、Windows、运行方式和相关原包或插件版本。
+      placeholder: 例如 0.6.3 ZIP，Windows 11 24H2，独立部署，6.0.2.47
+    validations:
+      required: true
+  - type: dropdown
+    id: power
+    attributes:
+      label: 供电条件
+      multiple: true
+      options:
+        - 电池
+        - 原装适配器
+        - 其他适配器或扩展坞
+        - 与供电无关或不确定
+  - type: textarea
+    id: observation
+    attributes:
+      label: 操作和实测结果
+      description: 记录初始值、操作、实际读回和另一入口的显示。小米设备可补充 MiDeviceService 状态；若对比了原版，请保持供电条件一致。
+      placeholder: 例如控制中心从均衡切到极速，重新进入主窗口仍显示均衡。拔电后……
+    validations:
+      required: true

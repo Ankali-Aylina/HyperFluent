@@ -83,17 +83,29 @@ return new HardwareState(mode, choices);
 - `get_first_set_powersave` 返回 0 时先确认，取消或倒计时结束不切档。写入前重新读取状态，写入后核对实际档位。`get_workLoad_mode` 只接受 0、1、2、3、10、11，未知编码不用于切档或同步互联节能。
 - 供电来源变化或 Windows 恢复时刷新可见的硬件页和控制中心总览。未接入原厂 `register_workLoad_mode_change` 回调，不能保证其他程序切档后立即刷新。独立部署未接管依赖原版进程的 Fn+K。
 
-两版原包已做隔离提取、补装及档位模拟。匹配矩阵不代表小米真机验收；[TM2420 的切档记录](https://github.com/xiaobaiwud12/HyperFluent/issues/2)来自贡献者。反馈时请注明原包版本、TM 型号、部署方式、设备服务状态、供电条件和切换前后读数，不要附序列号。
+**0.6.4 已验证的范围：**
 
-## 其他小米硬件功能的差异
+- 两版原包分别与对应的原厂 DLL 对照，每版 60,000 组可见档位和 20,000 组额定电源判断均一致。首次省电确认、切换前供电变化、写后读回及唤醒刷新使用模拟环境验证。
+- 隔离目录中，6.0.2.47 仅装设备服务，6.0.0.39 先装账号服务再补装设备服务。两条路径均拒绝重复部署和错误版本；卸载比对验证了保留用户新增、修改的文件和非托管账号日志。使用真实原包和签名校验，未在 Windows 中注册或移除服务、驱动。
 
-对照 6.0.2.47 的 `dist/static/js/main.js`，以下原厂接口不能由现有功能替代。是否支持还需逐机型验证。
+这些结果不代表小米真机验收；[TM2420 的切档记录](https://github.com/xiaobaiwud12/HyperFluent/issues/2)来自贡献者。反馈时请注明原包版本、TM 型号、部署方式、设备服务状态、供电条件和切换前后读数，不要附序列号。
 
-| 现有功能 | 尚未接入的原厂能力 |
-| --- | --- |
-| [电脑信息](../desktop/ComputerInfo.cs)读取满充容量与循环次数 | 健康状态 `get_battery_health_status`、充电保护 `get_charging_protect` 与阈值 `get_charging_threshold` |
-| 内屏亮度使用 Windows WMI | AI 亮度能力 `is_support_ai_brightness` 及开关 `get_aibrightness_state` |
-| 妙享桌面的跨设备输入 | 本机触控板手势 `get_touchpad_gestures_mode`、按压灵敏度 `get_touchpad_pressing_sensitivity` |
+## 切换原版后的硬件设置
+
+在 HyperFluent 0.6.4 中，通过「更多原版工具」临时切换，保持 HyperFluent 运行，再从原版托盘退出。[切换流程](../desktop/MainWindow.xaml.cs)只交接互联，[停止操作](../desktop/ManagerRuntime.cs)针对自己启动的 `MiSmartShareHost`，不停止 `MiDeviceService`，也不写回旧硬件设置。关闭原版窗口不等于从托盘退出。这里不讨论重新部署、换版本或卸载。
+
+下表依据小米电脑管家 6.0.2.47 的原厂接口和服务文件静态分析，前提是机型支持且相应组件已安装。**设置能读回、退出原版后功能仍有效、HyperFluent 立即显示新值，是三项不同的验收结果。** 目前没有小米笔记本实机切换验证。
+
+| 功能 | 原厂依据 | 切回后的预期及限制 |
+| --- | --- | --- |
+| 性能档位 | 两端通过 `XiaomiHost` 读写 `get_workLoad_mode` / `set_workLoad_mode` | 同一供电条件下预计保留。切回不强制刷新硬件页，重新进入页面读回；未接入外部切档回调。 |
+| 充电保护和阈值 | `MiDeviceServiceEntry.dll` 的 `RestoreChargingProtect` 有读取注册表 `ChargingProtect`、`ChargingThreshold` 的记录 | 原厂服务有恢复机制，预计保留。HyperFluent 未接入 `get_charging_protect`、`get_charging_threshold`；仍需观察实际停充点。 |
+| AI 亮度 | 同一服务有注册表开关、`MiAIBrightnessAutoStart` 和独立的 `MiAIBrightness.exe` | 开关预计保留，持续调节依赖原厂后台。HyperFluent 的 Windows WMI 亮度不是 `is_support_ai_brightness` / `get_aibrightness_state`。 |
+| 触控板 | `svrc_adapter.dll` 包含 `WindowsTouchpadParametersApi` 读写接口；`SvrCModule.dll` 另有手势请求 | 系统接管的参数预计保留，不能据此认定特殊手势仍生效。HyperFluent 未接入 `get_touchpad_pressing_sensitivity`、`get_touchpad_gestures_mode`；妙享桌面跨设备输入不能替代。 |
+| Fn+K | HyperFluent 未接管原版热键处理 | 不是可保存的档位值；原版退出后能否切档、是否弹出提示需分别验证。 |
+| 电池健康 | 原版提供 `get_battery_health_status` | 只读，不涉及保留设置。[电脑信息](../desktop/ComputerInfo.cs)中的满充容量和循环次数不是该健康状态。 |
+
+适配时优先复用原厂接口，不另存一套硬件配置。验证时固定机型、版本和供电，记录原值 → 在原版修改 → 托盘退出后先观察实际行为 → 再打开相应页面读回 → 恢复原值。不要用重开原版后的读数证明它退出期间仍在工作。
 
 ## 验收清单
 

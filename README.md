@@ -12,7 +12,9 @@
     <a href="https://github.com/xiaobaiwud12/HyperFluent/releases/latest"><strong>下载 MSI 或 ZIP</strong></a>　·　
     <a href="#快速开始">快速开始</a>　·　
     <a href="docs/guide.md">使用手册</a>　·　
-    <a href="https://github.com/xiaobaiwud12/HyperFluent/issues">反馈问题</a>
+    <a href="docs/hardware-plugins.md">机型插件</a>　·　
+    <a href="https://github.com/xiaobaiwud12/HyperFluent/issues/new/choose">提交反馈</a>　·　
+    <a href="CONTRIBUTING.md">参与贡献</a>
   </p>
 </div>
 
@@ -24,7 +26,7 @@
 
 **HyperFluent 是小米电脑管家的非官方 Windows 前端。** 它把常用的互联操作放进资源管理器、系统托盘和快捷键里。你可以保留原版管家，也可以只部署互联所需的原厂组件，日常使用无需打开原版主窗口。
 
-它也可以在非小米 Windows 11 电脑上使用。双向复制文字、文件互传等连接和传输仍由小米原厂组件负责，HyperFluent 负责提供更简洁的桌面入口。性能档位、键盘背光等本机控制通过独立的机型插件扩展，插件可以从 GitHub 下载，也可以由开发者本地构建后导入和启停，不需要把厂商适配写死在 HyperFluent 主程序中。
+**不是小米笔记本也能试。** 在非小米 Windows 11 电脑上已实测双向复制文字和文件互传。连接和传输仍由小米原厂组件负责。性能档位、键盘背光等本机控制则按机型适配，可以从 GitHub 下载插件或导入自己构建的 DLL。
 
 ## 留在当前窗口，接着做事
 
@@ -61,9 +63,16 @@
 
 ## 快速开始
 
-1. **下载并启动。** 在 [Releases](https://github.com/xiaobaiwud12/HyperFluent/releases/latest) 选择 **MSI** 安装，或完整解压 **ZIP** 后运行 `HyperFluent.Desktop.exe`。支持 Windows 10 2004 及以上的 x64 系统，两个版本均已包含前端运行环境。
-2. **选择互联方式。** 已安装适配版本的小米电脑管家，可选「接管互联」，或在高级选项中保留原版入口。没有安装则选「独立部署」，由向导从小米官网下载或读取本地安装包。只用硬件控制可选「仅本地功能」。
-3. **连上第一台设备。** 按向导提示登录小米账号，打开首页的「全部设备」。想试试跨设备粘贴？在「工具 → 跨设备剪贴板」开启同步，先在手机上复制一段文字，再在电脑的记事本里按 <kbd>Alt</kbd> + <kbd>V</kbd>。
+**[下载最新版](https://github.com/xiaobaiwud12/HyperFluent/releases/latest)** · Windows 10 2004 及以上，x64。日常使用选 **MSI**；免安装选 **ZIP**，完整解压后运行 `HyperFluent.Desktop.exe`。两个版本均包含前端运行环境。
+
+| 你的电脑 | 首次启动怎么选 |
+| --- | --- |
+| 没装小米电脑管家，想用手机或平板互联 | **独立部署**，由向导从小米官网下载或读取本地原包。 |
+| 已装适配版本，希望从 HyperFluent 管理互联 | **接管互联**，复用原有安装。 |
+| 想继续用原版的互联窗口和通知 | 展开 **继续由原版管家运行互联**。 |
+| 只想用机型插件 | **仅本地功能**，无需配置小米互联。 |
+
+**试试第一次跨设备粘贴。** 按向导登录小米账号，在首页「全部设备」确认手机已连接。在「工具 → 跨设备剪贴板」开启同步，用手机复制一段文字，再在电脑的记事本里按 <kbd>Alt</kbd> + <kbd>V</kbd>。
 
 > [!IMPORTANT]
 > 互联依赖小米原厂运行时，项目不附带小米安装包或驱动。默认推荐 **6.0.2.47**，**6.0.0.39** 仍可在高级选项中手动选择。投屏和键鼠共享取决于设备、权限及驱动。上图的剪贴板小窗适用于独立互联；由原版管家负责互联时使用原版窗口。
@@ -93,9 +102,15 @@
 
 </details>
 
+## 反馈与贡献
+
+- **遇到问题？** 先看[故障排查](docs/guide.md#启动与故障排查)和[已有反馈](https://github.com/xiaobaiwud12/HyperFluent/issues?q=is%3Aissue)。相同情况直接补充到原帖；新问题请[选择反馈表单](https://github.com/xiaobaiwud12/HyperFluent/issues/new/choose)。应用内「工具 → 意见反馈」发给小米，不会创建 GitHub Issue。
+- **有适配设备？** 欢迎[分享硬件实测](https://github.com/xiaobaiwud12/HyperFluent/issues/new?template=02-hardware.yml)。成功和失败都值得记录，请注明机型代码和供电条件，不要附序列号。
+- **想改代码？** 先看[贡献指南](CONTRIBUTING.md)，了解如何拆分 PR、验证改动和提交机型适配。
+
 ## 开发与致谢
 
-界面使用 **WinUI 3**，**Rust** 核心负责组件校验、部署和服务管理。硬件适配通过 `IHardwarePlugin` 扩展，插件可以独立发布、导入和管理。欢迎[报告问题](https://github.com/xiaobaiwud12/HyperFluent/issues)或贡献硬件适配。提交日志和截图前请隐去账号、设备名和个人路径。
+界面使用 **WinUI 3**，**Rust** 核心负责组件校验、部署和服务管理。硬件适配通过 `IHardwarePlugin` 扩展，插件可以独立发布、导入和管理。
 
 [构建与打包](docs/guide.md#环境与构建) · [硬件插件开发](docs/hardware-plugins.md) · [首次配置设计](docs/first-run.md) · [第三方声明](THIRD-PARTY.md)
 

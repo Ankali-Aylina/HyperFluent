@@ -1,0 +1,49 @@
+name: 故障反馈
+description: 安装失败、连接异常、文件发送、窗口交互或其他不符合预期的行为。
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: 请用标题概括出错场景。机型适配和性能档位请选「硬件实测与适配」。公开内容请遮挡账号、二维码、设备名、个人路径和剪贴板内容。
+  - type: input
+    id: environment
+    attributes:
+      label: HyperFluent 和 Windows 版本
+      description: 可在「设置 → 关于」和 winver 中查看。无法启动时可写安装包名。
+      placeholder: 例如 0.6.3 MSI，Windows 10 22H2（19045）
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: 运行方式
+      options:
+        - 独立部署
+        - 接管互联
+        - 由原版管家运行互联（共存）
+        - 仅本地功能
+        - 尚未完成设置或不确定
+    validations:
+      required: true
+  - type: input
+    id: runtime
+    attributes:
+      label: 小米电脑管家版本及相关设备
+      placeholder: 例如 6.0.2.47，小米平板 6，HyperOS 2，同一 Wi-Fi
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 从哪个入口开始？是否每次发生？请注明是否以管理员身份运行。
+      placeholder: |
+        1. 从托盘打开控制中心
+        2. 在小米互传中点击「选择文件」
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 实际与预期结果
+      description: 请保留报错原文、错误码或脱敏截图。若对比过原版，请附结果；不必专门重装。
+    validations:
+      required: true

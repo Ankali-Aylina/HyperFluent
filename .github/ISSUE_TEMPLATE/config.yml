@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 使用手册与故障排查
+    url: https://github.com/xiaobaiwud12/HyperFluent/blob/main/docs/guide.md#启动与故障排查
+    about: 查看安装、登录、互联服务和驱动的排查方法。
+  - name: 搜索历史反馈
+    url: https://github.com/xiaobaiwud12/HyperFluent/issues?q=is%3Aissue
+    about: 包括已关闭的问题。相同情况可直接补充到原帖。

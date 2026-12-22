@@ -1,0 +1,18 @@
+name: 功能建议
+description: 想简化某个操作，或希望支持一种新的使用场景。
+labels: [enhancement]
+body:
+  - type: textarea
+    id: situation
+    attributes:
+      label: 想完成什么，目前哪里不方便？
+      placeholder: 例如任务栏在左侧，点击托盘后控制中心仍在右下角弹出。
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望的操作与结果
+      description: 可补充现有替代做法、原版行为或脱敏示意图。
+    validations:
+      required: true
