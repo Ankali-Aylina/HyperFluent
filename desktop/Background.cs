@@ -185,12 +185,14 @@ public sealed partial class MainWindow
             else if (args.Button == Forms.MouseButtons.Right) ShowTrayMenu(clipboard: true);
         };
         bool hideQuickOnClick = false;
+        System.Drawing.Point trayAnchor = default;
         tray.MouseDown += (_, args) =>
         {
             if (args.Button == Forms.MouseButtons.Left && Environment.TickCount64 - trayDoubleClickTime >= 300 && !trayClick.IsEnabled)
             {
+                trayAnchor = Forms.Cursor.Position;
                 hideQuickOnClick = quickWindow is { } window && GetForegroundWindow() == WinRT.Interop.WindowNative.GetWindowHandle(window)
-                    || Environment.TickCount64 - quickDismissedAt <= 200 && Forms.Cursor.Position == quickDismissedPoint;
+                    || Environment.TickCount64 - quickDismissedAt <= 200 && trayAnchor == quickDismissedPoint;
                 quickDismissedAt = 0;
                 trayClick.Start();
             }
@@ -209,7 +211,7 @@ public sealed partial class MainWindow
             if (quickFiles != null || quickWindow != null && !CanDismissQuick) ActivateQuickWindow();
             else if (hideQuickOnClick) quickWindow?.Close();
             else if (quickWindow != null) ActivateQuickWindow();
-            else ShowQuickWindow(null);
+            else ShowQuickWindow(null, anchor: trayAnchor);
         };
         toastTimer.Tick += TickToasts;
         osdTimer.Tick += CheckLockKeys;

@@ -13,6 +13,7 @@ public sealed partial class MainWindow
     private bool dismissInactiveQuick;
     private long quickDismissedAt;
     private System.Drawing.Point quickDismissedPoint;
+    private System.Drawing.Point? quickAnchor;
     private SendSelection? quickFiles;
     private readonly ContentControl quickSendArea = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
     private readonly StackPanel quickPicker = new() { Spacing = 10 };
@@ -77,7 +78,7 @@ public sealed partial class MainWindow
         quickWindow!.Close();
     }
 
-    private async void ShowQuickWindow(SendSelection? selection, string page = "home")
+    private async void ShowQuickWindow(SendSelection? selection, string page = "home", System.Drawing.Point? anchor = null)
     {
         if (Busy.IsActive)
         {
@@ -137,17 +138,17 @@ public sealed partial class MainWindow
             ((OverlappedPresenter)window.AppWindow.Presenter).IsMaximizable = false;
         }
         var current = quickWindow;
-        var point = System.Windows.Forms.Cursor.Position;
-        var area = DisplayArea.GetFromPoint(new PointInt32(point.X, point.Y), DisplayAreaFallback.Primary).WorkArea;
-        current.AppWindow.Move(new PointInt32(area.X, area.Y));
+        quickAnchor = anchor;
+        var point = anchor ?? System.Windows.Forms.Cursor.Position;
+        var display = DisplayArea.GetFromPoint(new PointInt32(point.X, point.Y), DisplayAreaFallback.Nearest);
+        current.AppWindow.Move(new PointInt32(display.WorkArea.X, display.WorkArea.Y));
         double scale = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(current)) / 96.0;
         int Pixels(int dips) => (int)Math.Round(dips * scale, MidpointRounding.AwayFromZero);
         int margin = selection == null ? Pixels(20) : 16;
-        int width = Math.Min(Pixels(selection == null ? 328 : 450), area.Width - 2 * margin);
-        int height = Math.Min(Pixels(selection == null ? 568 : 460), area.Height - 2 * margin);
-        ((OverlappedPresenter)current.AppWindow.Presenter).PreferredMinimumWidth = width;
-        current.AppWindow.MoveAndResize(new RectInt32(area.X + area.Width - width - margin,
-            area.Y + area.Height - height - margin, width, height));
+        var bounds = TrayPanelPlacement.Bounds(display.OuterBounds, display.WorkArea, anchor,
+            Pixels(selection == null ? 328 : 450), Pixels(selection == null ? 568 : 460), margin);
+        ((OverlappedPresenter)current.AppWindow.Presenter).PreferredMinimumWidth = bounds.Width;
+        current.AppWindow.MoveAndResize(bounds);
         current.Title = selection == null ? "HyperFluent · 控制中心" : "小米互传 · 选择接收设备";
         current.AppWindow.TitleBar.PreferredTheme = AppWindow.TitleBar.PreferredTheme;
         quickScroll.RequestedTheme = Root.RequestedTheme;
@@ -227,14 +228,13 @@ public sealed partial class MainWindow
     private void FitQuickHome(Window window)
     {
         var app = window.AppWindow;
-        var area = DisplayArea.GetFromWindowId(app.Id, DisplayAreaFallback.Nearest).WorkArea;
+        var display = DisplayArea.GetFromWindowId(app.Id, DisplayAreaFallback.Nearest);
         double scale = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(window)) / 96.0;
-        int margin = (int)Math.Round(20 * scale);
+        int margin = (int)Math.Round(20 * scale, MidpointRounding.AwayFromZero);
         quickBody.Measure(new Windows.Foundation.Size(app.ClientSize.Width / scale, double.PositiveInfinity));
         int height = (int)Math.Ceiling(quickBody.DesiredSize.Height * scale) + app.Size.Height - app.ClientSize.Height;
-        height = Math.Min(height, Math.Min((int)Math.Round(568 * scale), area.Height - 2 * margin));
-        int top = Math.Clamp(app.Position.Y + app.Size.Height - height, area.Y + margin, area.Y + area.Height - margin - height);
-        app.MoveAndResize(new RectInt32(app.Position.X, top, app.Size.Width, height));
+        app.MoveAndResize(TrayPanelPlacement.Bounds(display.OuterBounds, display.WorkArea, quickAnchor,
+            app.Size.Width, Math.Min(height, (int)Math.Round(568 * scale)), margin));
     }
 
     private async Task LoadQuickPage(string page, string? device = null, string deviceParent = "devices")
