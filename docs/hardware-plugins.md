@@ -53,9 +53,47 @@ return new HardwareState(mode, choices);
 
 - 21LF 要求 BIOS 厂商 `LENOVO`、产品 `21LF`、运行中的 `LenovoProcessManagement` 和 `PowerSlider` 版本至少 8192。依据 `ITS_FN_Capability` 的 `0x10` 位选择 `ITS_CurrentSettingV` 或 `ITS_CurrentSetting`。智能、节能、性能、极客对应控制命令 163、164、165、172。不要照搬到未验证的联想机型。
 - [键盘背光](../plugins/ThinkBook/KeyboardBacklight.cs) 与性能档位共用 [21LF 机型判断](../plugins/ThinkBook/ThinkBook21LF.cs)。仅在 EnergyDrv 的 KBLC 能力为 `0x07` 且当前状态有效时支持四档。读取用 `0x32`，写入用 `0x33 | (档位 << 16)`，返回状态的位 1–2 表示当前档位。其他能力值不可套用此编码。
-- [XiaomiModes](../desktop/XiaomiModes.cs) 从 BIOS 提取 TM 型号，参考原版 `PerformanceModeMapping`，根据供电和设备能力生成可选档位，通过 `XiaomiHost` 的 `get_workLoad_mode` / `set_workLoad_mode` 读写。独立部署可按原包机型清单安装 [小米设备服务](guide.md#服务归属与清理)（`MiDeviceService`），不依赖账号登录。已验证两版原包的隔离提取和补装；[TM2420 的切档记录](https://github.com/xiaobaiwud12/HyperFluent/issues/2)来自贡献者，不是本实现的真机验收。新型号仍须独立核对可用档位。
+- [XiaomiModes](../desktop/XiaomiModes.cs) 通过原厂 `XiaomiHost` 读写档位。机型识别、设备服务安装和档位选择是三个不同的判断，见[小米性能档位](#小米性能档位)。
 - [PanelBrightness](../desktop/PanelBrightness.cs) 仅控制唯一活动内屏。按 WMI 提供的亮度级别生成列表，写入方法可能没有返回对象，结果以重新查询为准。
 - 阻塞调用移出 UI 线程。跨进程调用沿用宿主校验和超时。不要擅自提权、改 BIOS、改启动类型或切换 Windows 电源计划。
+
+## 小米性能档位
+
+对照两版 `XiaomiPCManager.dll` 中的 `PerformanceModeModelProvider`，按 `BaseBoardProduct` → `SystemSKU` → `SystemProductName` 的顺序读取 BIOS，取第一个独立的 `TM` 加四位数字。未匹配时不展示小米档位。匹配到型号不等于可以安装设备服务，也不等于该型号已实测。
+
+独立部署从所选原包的 `support_tm_list` 判断能否安装[小米设备服务](guide.md#服务归属与清理)，不依赖账号登录。版本对应关系见 [adapter.rs](../src/adapter.rs)。
+
+| 原包 | 设备服务 EXE 版本 | 安装清单举例 | 性能分组差异 |
+| --- | --- | --- | --- |
+| 6.0.2.47 | 4.1.1.870 | 包含 TM2420、TM2431 | TM2431 固定进现代组 |
+| 6.0.0.39 | 4.1.1.726 | 不含 TM2420、TM2431 | TM2431 取决于能力返回；TM2429、TM2430 虽也在现代组名单中，仍优先走 P58/P59 |
+
+按原厂 `PerformanceModeMapping.GetVisibleModes` 的顺序，取首个命中的组。现代能力指 `is_support_longbatterylife_and_intelligent` 返回支持。
+
+| 机型或能力 | 额定交流电 | 非额定交流电 | 电池 |
+| --- | --- | --- | --- |
+| TM2429、TM2430 | 静谧、智能、极速 | 静谧、智能、极速 | 省电、智能、极速 |
+| TM2409、TM2411、TM2424–TM2428、对应版本的 TM2431，或有现代能力 | 静谧、智能、狂暴 | 省电、智能、极速 | 省电、智能、极速 |
+| TM2420、TM2421 | 静谧、均衡、极速 | 省电、均衡、极速 | 省电、均衡、极速 |
+| TM2422、TM2423 | 静谧、智能、极速 | 省电、智能、极速 | 省电、智能、极速 |
+| TM2417 | 静谧、均衡、极速 | 静谧、均衡、极速 | 静谧、均衡、极速 |
+| 其余已识别型号 | 静谧、均衡、极速、狂暴 | 静谧、均衡、极速、狂暴 | 静谧、均衡、极速、狂暴 |
+
+- 显示狂暴不表示可切入。只有选项受额定供电影响的组才在接电读档时查询适配器；任何组切入狂暴前都要通过 `get_workLoad_mode_decepticon_enable` 预检。
+- `get_first_set_powersave` 返回 0 时先确认，取消或倒计时结束不切档。写入前重新读取状态，写入后核对实际档位。`get_workLoad_mode` 只接受 0、1、2、3、10、11，未知编码不用于切档或同步互联节能。
+- 供电来源变化或 Windows 恢复时刷新可见的硬件页和控制中心总览。未接入原厂 `register_workLoad_mode_change` 回调，不能保证其他程序切档后立即刷新。独立部署未接管依赖原版进程的 Fn+K。
+
+两版原包已做隔离提取、补装及档位模拟。匹配矩阵不代表小米真机验收；[TM2420 的切档记录](https://github.com/xiaobaiwud12/HyperFluent/issues/2)来自贡献者。反馈时请注明原包版本、TM 型号、部署方式、设备服务状态、供电条件和切换前后读数，不要附序列号。
+
+## 其他小米硬件功能的差异
+
+对照 6.0.2.47 的 `dist/static/js/main.js`，以下原厂接口不能由现有功能替代。是否支持还需逐机型验证。
+
+| 现有功能 | 尚未接入的原厂能力 |
+| --- | --- |
+| [电脑信息](../desktop/ComputerInfo.cs)读取满充容量与循环次数 | 健康状态 `get_battery_health_status`、充电保护 `get_charging_protect` 与阈值 `get_charging_threshold` |
+| 内屏亮度使用 Windows WMI | AI 亮度能力 `is_support_ai_brightness` 及开关 `get_aibrightness_state` |
+| 妙享桌面的跨设备输入 | 本机触控板手势 `get_touchpad_gestures_mode`、按压灵敏度 `get_touchpad_pressing_sensitivity` |
 
 ## 验收清单
 
