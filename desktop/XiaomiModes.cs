@@ -26,8 +26,13 @@ internal sealed class XiaomiModes(ManagerRuntime manager) : IHardwarePlugin
             .FirstOrDefault(code => code.Length != 0);
     }
 
-    internal static async Task<int> ReadModeAsync(ManagerRuntime manager) =>
-        int.Parse((await manager.BusinessAsync("get_workLoad_mode", new { })).GetProperty("mode").ToString());
+    internal static async Task<int> ReadModeAsync(ManagerRuntime manager)
+    {
+        if (!manager.Ready) await manager.ConnectAsync();
+        if (manager.ManagedRuntime && manager.Services["MiDeviceService"] is not ("running" or "external"))
+            throw new InvalidOperationException("请在「组件 → 系统服务」中启用小米设备服务（MiDeviceService），再使用性能档位。");
+        return int.Parse((await manager.BusinessAsync("get_workLoad_mode", new { })).GetProperty("mode").ToString());
+    }
 
     public async Task<HardwareState?> ReadAsync()
     {
@@ -48,7 +53,7 @@ internal sealed class XiaomiModes(ManagerRuntime manager) : IHardwarePlugin
             turbo = new(3, "狂暴"), smart = new(10, "智能"), saver = new(11, "长续航");
         if (model is "TM2429" or "TM2430") return [ac ? quiet : saver, smart, speed];
         bool full = rated && ac;
-        if (modern || model is "TM2409" or "TM2411" or "TM2424" or "TM2425" or "TM2426" or "TM2427" or "TM2428")
+        if (modern || model is "TM2409" or "TM2411" or "TM2424" or "TM2425" or "TM2426" or "TM2427" or "TM2428" or "TM2431")
             return [full ? quiet : saver, smart, full ? turbo : speed];
         if (model is "TM2420" or "TM2421") return [full ? quiet : saver, balance, speed];
         if (model is "TM2422" or "TM2423") return [full ? quiet : saver, smart, speed];

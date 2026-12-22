@@ -25,6 +25,7 @@ public sealed partial class MainWindow
         public string Version { get; set; } = ManagerRuntime.Version;
         public int Preset { get; set; }
         public bool? InstallAccount { get; set; }
+        public bool InstallDeviceService { get; set; } = true;
         public Dictionary<string, bool> Choices { get; set; } = [];
         public string[]? Selection { get; set; }
 
@@ -38,6 +39,7 @@ public sealed partial class MainWindow
 
     private SetupDraft setup = new();
     private InstallerPackage? setupPackage;
+    private string? setupDeviceModel;
     private string[] setupArguments = [];
     private string setupHardware = "";
     private bool setupDetected;
@@ -158,6 +160,7 @@ public sealed partial class MainWindow
         SetupHeading.Text = SetupPages[(int)step].Title;
         SetupSteps.Children.Clear();
         driverOptions.Clear();
+        setupDeviceModel = null;
         SetupCards.Children.Clear();
         SetupScroll.ChangeView(null, 0, null, true);
         SetupBack.Visibility = step == SetupStep.Environment ? Visibility.Collapsed : Visibility.Visible;
@@ -321,6 +324,29 @@ public sealed partial class MainWindow
                                 account.Click += (_, _) => { setup.InstallAccount = account.IsChecked; SaveSetup(); };
                                 SetupCards.Children.Add(account);
                                 Note("账号服务随系统启动，可能恢复已有的小米登录状态。仅使用互传可不安装，之后可在设置中启用。");
+                            }
+                            if (manager.Services["MiDeviceService"] == "missing" && XiaomiModes.DetectModel() is { } model)
+                            {
+                                if (RuntimePresent)
+                                    Note("如需性能档位，可在「组件 → 系统服务」中补装小米设备服务，无需重新部署。");
+                                else
+                                {
+                                    setupPackage ??= await PrepareInstaller(setup.Source, this);
+                                    if (setupPackage == null)
+                                    {
+                                        await DrawSetup(SetupStep.Source);
+                                        return;
+                                    }
+                                    if (setupPackage.SupportsModel(model))
+                                    {
+                                        setupDeviceModel = model;
+                                        var device = new CheckBox { Content = "安装小米设备服务（MiDeviceService）", IsChecked = setup.InstallDeviceService };
+                                        device.Click += (_, _) => { setup.InstallDeviceService = device.IsChecked == true; SaveSetup(); };
+                                        SetupCards.Children.Add(device);
+                                        Note($"用于 {model} 的性能档位，随系统启动，无需安装账号服务。");
+                                    }
+                                    else Note($"此版本未列出 {model}，不安装性能档位所需的小米设备服务。");
+                                }
                             }
                         }
                     }
@@ -550,8 +576,10 @@ public sealed partial class MainWindow
         else
         {
             bool withAccount = InstallAccount && manager.Services["MiService"] == "missing";
+            string? deviceModel = setup.InstallDeviceService ? setupDeviceModel : null;
             await manager.RefreshServicesAsync();
-            if (ConflictingServices().Length > 0 || withAccount && manager.Services["MiService"] != "missing")
+            if (ConflictingServices().Length > 0 || withAccount && manager.Services["MiService"] != "missing"
+                || deviceModel != null && manager.Services["MiDeviceService"] != "missing")
             {
                 await DrawSetup(SetupStep.Plan);
                 throw new InvalidOperationException("互联服务状态已变化，未安装任何组件。");
@@ -559,7 +587,7 @@ public sealed partial class MainWindow
             setupPackage ??= await PrepareInstaller(setup.Source, this);
             if (setupPackage == null) throw new InvalidOperationException("已取消检查。可以重试或返回更换安装包。");
             SetupStatus.Text = $"等待管理员授权 · 安装小米 {ManagerRuntime.Version} 和 {driverGroups.Length} 组驱动";
-            if (await manager.DeployAsync(setupPackage.FilePath, driverGroups, withAccount))
+            if (await manager.DeployAsync(setupPackage.FilePath, driverGroups, withAccount, deviceModel))
                 await ShowDriverRestartNotice();
         }
         if (manager.ManagedRuntime && !ServicesReady)

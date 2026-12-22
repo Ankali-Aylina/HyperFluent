@@ -53,7 +53,7 @@ return new HardwareState(mode, choices);
 
 - 21LF 要求 BIOS 厂商 `LENOVO`、产品 `21LF`、运行中的 `LenovoProcessManagement` 和 `PowerSlider` 版本至少 8192。依据 `ITS_FN_Capability` 的 `0x10` 位选择 `ITS_CurrentSettingV` 或 `ITS_CurrentSetting`。智能、节能、性能、极客对应控制命令 163、164、165、172。不要照搬到未验证的联想机型。
 - [键盘背光](../plugins/ThinkBook/KeyboardBacklight.cs) 与性能档位共用 [21LF 机型判断](../plugins/ThinkBook/ThinkBook21LF.cs)。仅在 EnergyDrv 的 KBLC 能力为 `0x07` 且当前状态有效时支持四档。读取用 `0x32`，写入用 `0x33 | (档位 << 16)`，返回状态的位 1–2 表示当前档位。其他能力值不可套用此编码。
-- [XiaomiModes](../desktop/XiaomiModes.cs) 从 BIOS 提取 TM 型号，经已验证的原厂业务宿主读取供电和性能能力。新型号应独立核对可用档位。此实现仍待小米电脑实测。
+- [XiaomiModes](../desktop/XiaomiModes.cs) 从 BIOS 提取 TM 型号，参考原版 `PerformanceModeMapping`，根据供电和设备能力生成可选档位，通过 `XiaomiHost` 的 `get_workLoad_mode` / `set_workLoad_mode` 读写。独立部署可按原包机型清单安装 [小米设备服务](guide.md#服务归属与清理)（`MiDeviceService`），不依赖账号登录。已验证两版原包的隔离提取和补装；[TM2420 的切档记录](https://github.com/xiaobaiwud12/HyperFluent/issues/2)来自贡献者，不是本实现的真机验收。新型号仍须独立核对可用档位。
 - [PanelBrightness](../desktop/PanelBrightness.cs) 仅控制唯一活动内屏。按 WMI 提供的亮度级别生成列表，写入方法可能没有返回对象，结果以重新查询为准。
 - 阻塞调用移出 UI 线程。跨进程调用沿用宿主校验和超时。不要擅自提权、改 BIOS、改启动类型或切换 Windows 电源计划。
 

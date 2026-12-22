@@ -17,6 +17,8 @@ internal sealed class InstallerPackage : IDisposable
     internal string SourcePath { get; }
     internal string Publisher { get; }
     internal string Version { get; }
+    private readonly string[] models;
+    internal bool SupportsModel(string model) => models.Contains(model, StringComparer.OrdinalIgnoreCase);
     private readonly DirectoryInfo? temporary;
 
     private InstallerPackage(string path, JsonElement report, DirectoryInfo? directory, string? archive = null)
@@ -25,6 +27,7 @@ internal sealed class InstallerPackage : IDisposable
         SourcePath = archive ?? path;
         Publisher = report.GetProperty("publisher").GetString()!;
         Version = report.GetProperty("runtime").GetString()!;
+        models = report.GetProperty("models").EnumerateArray().Select(item => item.GetString()!).ToArray();
         temporary = directory;
     }
 

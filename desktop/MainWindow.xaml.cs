@@ -395,11 +395,15 @@ public sealed partial class MainWindow : Window
             ProcessRows.Children.Add(Row(name, executable + ".exe", new TextBlock { Text = states[executable] }));
         foreach (var (service, state) in manager.Services)
         {
+            bool deviceService = service == "MiDeviceService";
+            bool protectedService = deviceService || service == "MiService";
+            string? model = deviceService ? XiaomiModes.DetectModel() : null;
+            if (deviceService && model == null && state == "missing") continue;
             var title = service switch
             {
                 "XiaomiService" => "管家服务", "micont_service" => "互联服务", "MAFSvr" => "设备框架",
                 "DistributedService" => "设备协同", "dist_service" => "分布式文件", "handoff_service" => "应用接力",
-                "MiService" => "小米账号服务",
+                "MiService" => "小米账号服务", "MiDeviceService" => "小米设备服务",
                 "MiPlayCastService" => "无线投屏", _ => service
             };
             string status = state switch
@@ -415,22 +419,27 @@ public sealed partial class MainWindow : Window
                 button.Click += async (_, _) => await ChangeServices(label, action, [service]);
                 controls.Children.Add(button);
             }
-            if (service == "MiService" && manager.ManagedRuntime && state is "stopped" or "missing")
+            if (protectedService && manager.ManagedRuntime && state is "stopped" or "missing")
             {
-                var enable = new Button { Content = "启用" };
-                enable.Click += async (_, _) => await Execute(async () => { await EnsureAccount(); });
+                var enable = new Button { Content = "启用", IsEnabled = !deviceService || model != null };
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(enable, $"启用{title}");
+                enable.Click += async (_, _) => await Execute(async () =>
+                {
+                    if (model != null) await EnableDeviceService(model);
+                    else await EnsureAccount();
+                });
                 controls.Children.Add(enable);
             }
             else if (manager.ManagedRuntime && state is "stopped" or "missing")
                 AddAction(state == "missing" ? "启用" : "启动", "start");
-            if (state is "running" && service != "MiService")
+            if (state is "running" && !protectedService)
                 AddAction("停止", "stop");
             if (state is "running" or "stopped" && !manager.LanServices.Contains(service)
                 && (service != "MiService" || manager.LanServices.Count == 0))
                 AddAction("移除", "remove");
             if (manager.StartupModes.TryGetValue(service, out int mode))
                 status += mode switch { 2 => "  ·  自动", 3 => "  ·  手动", 4 => "  ·  禁用", _ => $"  ·  {mode}" };
-            if (service == "MiService" && manager.StartupModes.ContainsKey(service))
+            if (protectedService && manager.StartupModes.ContainsKey(service))
                 status += "  ·  原厂保护，移除后可能需要重启";
             ServiceRows.Children.Add(Row(title, $"{service}  ·  {status}", controls));
         }
@@ -442,19 +451,36 @@ public sealed partial class MainWindow : Window
         if (manager.ManagedRuntime) AddServiceStartup(ServiceStartup);
     }
 
+    private async Task EnableDeviceService(string model)
+    {
+        bool import = !File.Exists(Path.Combine(ManagerRuntime.Managed, "MiService", "MiDeviceService", "MiDeviceService.exe"));
+        if (!await Confirm("启用小米设备服务",
+            $"为 {model} 启用性能档位。MiDeviceService 随系统启动，不更改帐号服务。已运行的管家服务需要重新启动才能识别设备服务。",
+            import ? "选择安装包" : "启用")) return;
+        using var package = import ? await ChooseInstaller() : null;
+        if (import && package == null) return;
+        if (package != null && !package.SupportsModel(model))
+            throw new InvalidOperationException($"小米电脑管家 {package.Version} 的支持机型列表中没有 {model}，未安装设备服务。");
+        bool running = manager.Services["XiaomiService"] == "running" || manager.ProcessStatus("XiaomiHost") == "运行中";
+        await manager.EnableDeviceServiceAsync(model, package?.FilePath);
+        Show(running ? "小米设备服务已启用。请重启电脑，让已运行的管家服务重新连接设备服务。" : "小米设备服务已启用。",
+            running ? InfoBarSeverity.Warning : InfoBarSeverity.Success);
+    }
+
     private async Task ChangeServices(string label, string action, string[] services) => await Execute(async () =>
     {
         if (action != "start" && manager.OwnsHost)
             throw new InvalidOperationException("请先停止独立互联，再更改服务。");
-        bool accountRemoval = action == "remove" && services is ["MiService"];
-        string description = accountRemoval ? "将删除账号服务注册。原厂保护的进程会继续运行至退出，可能需重启电脑才能完成移除。登录功能将不可用。" :
+        bool protectedRemoval = action == "remove" && services is ["MiService" or "MiDeviceService"];
+        string feature = services[0] == "MiService" ? "登录" : "性能档位";
+        string description = protectedRemoval ? $"将删除服务注册，{feature}功能将不可用。原厂保护的进程会继续运行至退出，可能需重启电脑才能完成移除。" :
             action == "start" ? "缺少的服务会通过小米签名程序注册，按需手动启动。" :
             "正在使用这些服务的连接和传输可能中断。移除服务后仍然保留程序文件。";
         if (await Confirm($"{label}系统服务", $"{description}\n\n{string.Join("\n", services)}", label))
         {
             await manager.ManageAsync(action, services);
-            Show(accountRemoval && manager.Services["MiService"] != "missing"
-                ? "已提交移除，请重启电脑后检查账号服务状态。" : $"已{label}，服务状态已核对。", InfoBarSeverity.Success);
+            Show(protectedRemoval && manager.Services[services[0]] != "missing"
+                ? "已提交移除，请重启电脑后检查服务状态。" : $"已{label}，服务状态已核对。", InfoBarSeverity.Success);
         }
     });
 

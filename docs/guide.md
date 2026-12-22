@@ -181,12 +181,14 @@ dotnet build .\cli\HyperFluent.csproj -c Release
 切回共存、仅本地功能或移除 ZIP 版前，在「设置 → 通用 → 启动与后台」或重新配置的「安装确认」点「恢复启动项」。恢复会重新开启同一原版安装的自启动，只移除接管时新增且仍匹配的登录入口。原有、手动重建或已改动的入口保留。接管中途失败时请先核对恢复记录，不要直接删除程序。MSI 卸载时会自动处理接管记录。
 
 1. 全新配置时，在向导「运行时来源」选择版本，从小米服务器下载 [6.0.0.39 ZIP](https://www.mi.com/service/notebook/drivers/TM2429) 或 [6.0.2.47 EXE](https://cdn.cnbj1.fds.api.mi-img.com/ota-packages/GBkP_XiaomiPCManager_main_6.0.2.47_7b3e0968.exe)，或选择原始 EXE、包含单个 EXE 的 ZIP。优先列出已下载的原包，以及应用目录和系统下载目录顶层文件名含 `XiaomiPCManager` 的候选文件。「浏览本地文件」可选择其他位置。应用先调用核心 `inspect`，只接受签名组织、所选版本 与适配层均匹配的安装包。
-2. 向导全新部署时，确认后由 UAC 提权执行 `setup`，检查已有安装与互联服务冲突，部署后注册并启动六项互联服务。已有托管运行时可复用，并启用未就绪的服务。核心校验安装包和清单，仅解出 `main`、`shellExt` 两个归档，核对清单文件，验证运行时核心文件签名及客户端版本，再写入 `C:\Program Files\HyperFluent\Runtime\<所选版本>`。不会运行原始安装程序或覆盖现有托管目录。独立部署时「安装确认」自动检查驱动，预选明确开启的功能所缺的驱动，可取消。新装可勾选小米账号服务，选中时先从同一原包部署并启动 MiService，再启动互联服务。仅小米互传预设默认不勾选。已有小米会话可能自动恢复，登录状态仅以 get_login_info 为准。键鼠共享、镜像与扩展、摄像头协同共用虚拟总线；投屏和摄像头各需额外的驱动包。重新检查会按当前功能选择重新预选。「组件」页单独导入仍使用 `deploy`，不注册服务。
+2. 向导全新部署时，确认后由 UAC 提权执行 `setup`，检查已有安装与服务冲突。核心校验安装包和清单，从 `main` 和 `shellExt` 解出运行时，核对清单文件、核心文件签名及客户端版本，再写入 `C:\Program Files\HyperFluent\Runtime\<所选版本>`。不会运行原始安装程序或覆盖现有托管目录。已有托管运行时可复用，并启用未就绪的服务。「组件」页单独导入使用 `deploy`，不注册服务。
+   - 独立部署时，账号服务和设备服务可分别勾选。仅小米互传预设默认不选账号服务。若本机 TM 型号在原包支持清单中且设备服务未注册，默认勾选用于性能档位的 `MiDeviceService`。核心从同一原包的 `dependences\MiService2_Setup.exe` 提取所选服务，核对签名和版本，先启动所选服务，再注册并启动六项互联服务。接管和共存模式不补装原厂服务。
+   - 「安装确认」自动检查驱动，预选明确开启的功能所缺的驱动，可取消。键鼠共享、镜像与扩展、摄像头协同共用虚拟总线；投屏和摄像头各需额外的驱动包。重新检查会按当前功能选择重新预选。
 3. 连接时，若 `C:\Program Files\MI\XiaomiPCManager\<所选版本>\XiaomiPCManager.exe` 存在就选用官方目录，否则选用托管目录；选定目录必须通过核心 `verify`，验证失败不会回退到另一目录。
-4. 托管运行时首次打开管家或登录前会检查账号服务。缺少组件时，确认并选择原包。核心用 `deploy-account` 提取 `dependences` 内的 `MiService2_Setup.exe`，校验小米签名及内层版本，提取账号文件并核对服务、账号代理和两个账号 DLL 的签名。账号组件单独启用，不安装硬件驱动。`AccountNotReady` 表示账号尚未就绪。
+4. 托管运行时首次打开管家或登录前会检查账号服务。缺少组件时，确认并选择原包。核心用 `deploy-account` 提取账号文件并核对服务、账号代理和两个账号 DLL 的签名，不安装设备服务或硬件驱动。已有小米会话可能自动恢复，登录状态以 `get_login_info` 为准。`AccountNotReady` 表示账号尚未就绪。
 5. 可跳过登录，但仍须完成必要的隐私和独立互联授权。在「核对模块」预览真实开关、逐项调整再确认。已有环境默认保留当前开关；全新部署默认推荐智能互联。结束前再次核对服务与已启用模块。
 
-同名服务不支持跨版本并装。已安装版本不自动替换。需要换版时先按下文卸载旧运行时，再重新配置。以下命令默认针对 6.0.0.39，操作另一版本须在命令前指定，例如 `hyperfluent-core --runtime 6.0.2.47 services status`。
+同名服务不支持跨版本并装。已安装版本不自动替换。需要换版时先按下文卸载旧运行时，再重新配置。以下命令默认针对 6.0.2.47，操作另一版本须在命令前指定，例如 `hyperfluent-core --runtime 6.0.0.39 services status`。
 
 ## 服务归属与清理
 
@@ -202,11 +204,14 @@ dotnet build .\cli\HyperFluent.csproj -c Release
 | `dist_service` | `MiSmartShare\dist_service.exe` |
 | `MiPlayCastService` | `MiSmartShare\MiPlayCastService.exe` |
 | `MiService` | `MiService\MiService.exe` |
+| `MiDeviceService` | `MiService\MiDeviceService\MiDeviceService.exe` |
 
 - 前六项是界面的「互联服务」批量操作范围；`MiPlayCastService` 单独管理，独立部署选择协同镜头时按需注册和启动。状态查询区分 `missing`、`external`、`running`、`stopped` 等。
 - 只有服务配置的可执行路径与表中托管路径一致（忽略大小写），才视为 HyperFluent 自有；不一致即 `external`，启停和移除都会拒绝。进程也按完整映像路径核对，其他安装的进程显示为「其他安装」。官方目录下的进程与服务不由本流程管理。
-- 仅导入运行时不注册服务。启动缺少的服务时，核心调用已签名官方程序的 `/service`（`MiPlayCastService` 用 `install`）注册。普通服务默认手动启动，移除时先停止再删除服务注册，保留程序文件。服务操作经 UAC 提权。
-- 小米账号服务 `MiService` 与管家服务 `XiaomiService` 分开管理。`MiService` 保留原厂自动启动和访问保护，只提供启动和移除注册。移除后需要等待进程退出，可能需重启才能继续卸载。
+- 已有独立部署可从「组件 → 系统服务 → 小米设备服务」点「启用」。缺少文件时选择匹配的原包，核心用 `deploy-device <原包路径> <TM型号>` 核对机型，提取设备服务和 64 位运行库，验证 `MiDeviceService.exe` 与 `MiDeviceServiceEntry.dll` 的签名，不要求安装账号服务。若管家服务或业务宿主已在运行，请按提示重启电脑。
+- 设备服务的支持清单随安装包版本变化。例如，`TM2420` 和 `TM2431` 在 6.0.2.47 清单中，但不在 6.0.0.39 清单中。列入清单不代表已通过该机型的实机测试。
+- 启动缺少的服务时，核心在最终目录调用已签名的官方程序注册。默认参数为 `/service`，`MiDeviceService` 用 `/Service`，`MiPlayCastService` 用 `install`。普通服务默认手动启动，移除时先停止再删除服务注册，保留程序文件。服务操作经 UAC 提权。
+- 小米账号服务 `MiService`、设备服务 `MiDeviceService` 和管家服务 `XiaomiService` 分开管理。前两项保留原厂自动启动和访问保护，只提供启动和移除注册。移除后需要等待进程退出，可能需重启才能继续卸载。
 - `hyperfluent-core lan status` 查询局域网配置。发现 MIPCPlus 修复记录时返回 `external` 和记录路径，不覆盖原配置。管理员执行 `lan apply` 时，将已注册且未禁用的托管互联服务设为延迟自动启动。若账号服务存在且未禁用，`micont_service` 等待 `MiService`，而 `dist_service`、`DistributedService`、`handoff_service` 等待 `micont_service`。原依赖保留，不重启服务。修复不修改账号服务、管家服务或设备框架。
 - 运行时目录内的 `.hyperfluent-lan.json` 保存修复前的配置，`.hyperfluent-lan.pending` 表示操作尚未完成。更改相关启动方式、移除服务或卸载前先执行 `lan restore`。如提示配置被其他程序修改，请检查冲突并保留记录。
 - 启用托管账号服务时，核心在 `HKLM\SOFTWARE\Timi Personal Computing\Update\Clients` 登记 `XiaomiPCManager` 和 `MiService` 的名称、版本、路径、应用编号和归属标记。旧版可从「登录与账号管理」确认补全。原厂授权窗口负责保存选择。现有第三方安装记录不会被覆盖。卸载托管运行时时仅移除标记和完整内容都匹配的登记。命令行可用 `hyperfluent-core clients status` 查询，管理员可用 `clients register` 补全或 `clients remove` 移除。
@@ -256,12 +261,12 @@ dotnet build .\cli\HyperFluent.csproj -c Release
 
 在 Windows「已安装的应用」中卸载 HyperFluent，确认一次即可完整卸载。升级和修复跳过清理。独立部署会核对原包并移除本版本托管的服务、驱动、直连规则和运行时。接管模式自动恢复有记录的原版启动项，接管与共存均保留原厂安装。当前用户的自有启动项、右键分享扩展、「发送到」、首次配置记录及可确认归属的安装缓存一并清理。完整卸载会清除当前用户的 HyperFluent 配置。独立部署通过小米业务宿主退出已核实的托管账号并复查，可能影响本机同账号应用。清理本次部署可核实的授权、剪贴板缓存、互联数据库、指定组件日志及运行时登录报告、头像和设备缓存。保留早于部署或版本不匹配的授权、其他安装的账号数据、接收文件、自备原包及无法确认归属的文件。接管与共存模式不退出小米账号。
 
-缺少缓存时请按卸载提示提供对应原包。退出全部传输和协作后再卸载。取消确认会保留应用；清理中途失败也会保留应用，可排除问题后重试，已经完成的清理不会回滚。受保护的账号服务或驱动可能需要重启。静默卸载要求在当前用户已提升权限的交互会话中执行，并备好所需缓存。自 0.5.102 起，静默卸载会请求同路径的运行实例退出，无需先从托盘退出。
+缺少缓存时请按卸载提示提供对应原包。退出全部传输和协作后再卸载。取消确认会保留应用；清理中途失败也会保留应用，可排除问题后重试，已经完成的清理不会回滚。移除受保护的账号服务、设备服务或驱动可能需要重启。静默卸载要求在当前用户已提升权限的交互会话中执行，并备好所需缓存。自 0.5.102 起，静默卸载会请求同路径的运行实例退出，无需先从托盘退出。
 
 以下步骤适用于 ZIP 版或只想更换运行时的用户。卸载托管运行时需要当初导入的安装包，可复用已下载的安装包或选择本地 EXE、ZIP。建议先关闭「设置」中的登录启动与发送到集成，保留程序直到完成清理。
 
 1. 先退出小米电脑管家，在 HyperFluent「组件」页停止独立互联，检查并移除托管摄像头驱动、投屏驱动、键鼠驱动和自有 Wi-Fi Direct 入站规则。命令行可用 `hyperfluent-core direct status` 查询，管理员可用 `hyperfluent-core direct remove` 移除。独立启动的 `MiSmartShareHost.exe --owner-pid ...` 只由启动它的当前 HyperFluent 进程跟踪。
-2. 在「组件」页停止并移除普通自有服务，单独移除账号服务。也可以在管理员 PowerShell 中用核心命令查询、停止和移除（`stop`、`remove` 可接多个服务名）：
+2. 在「组件」页停止并移除普通自有服务，按实际安装情况分别移除托管的账号服务和设备服务。也可以在管理员 PowerShell 中用核心命令查询、停止和移除（`stop`、`remove` 可接多个服务名）：
 
    ```powershell
    .\target\release\hyperfluent-core.exe services status

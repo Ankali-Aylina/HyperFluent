@@ -146,13 +146,19 @@ internal sealed class ManagerRuntime
         if (running.Length != 0) await ManageAsync("stop", running);
     }
 
-    internal async Task<bool> DeployAsync(string path, string[]? setupDrivers = null, bool withAccount = false)
+    internal async Task<bool> DeployAsync(string path, string[]? setupDrivers = null, bool withAccount = false, string? deviceModel = null)
     {
         if (Versions.Any(Installed)) throw new InvalidOperationException("已检测到原版管家或托管运行时，请刷新组件页核对现有安装。");
         bool restart;
         if (setupDrivers == null) restart = await ElevateAsync("deploy", path);
-        else if (withAccount) restart = await ElevateAsync(ReportStep, ["setup", path, "--account", .. setupDrivers]);
-        else restart = await ElevateAsync(ReportStep, ["setup", path, .. setupDrivers]);
+        else
+        {
+            var arguments = new List<string> { "setup", path };
+            if (withAccount) arguments.Add("--account");
+            if (deviceModel != null) arguments.Add($"--device-service={deviceModel}");
+            arguments.AddRange(setupDrivers);
+            restart = await ElevateAsync(ReportStep, arguments.ToArray());
+        }
         await ConnectAsync();
         return restart;
     }
@@ -204,6 +210,19 @@ internal sealed class ManagerRuntime
     }
 
     internal Task DeployAccountAsync(string path) => ElevateAsync(ReportStep, "deploy-account", path);
+
+    internal async Task EnableDeviceServiceAsync(string model, string? package)
+    {
+        if (!ManagedRuntime) throw new InvalidOperationException("只能为独立部署启用小米设备服务。");
+        if (package == null) await ManageAsync("start", "MiDeviceService");
+        else
+        {
+            try { await ElevateAsync(ReportStep, "deploy-device", package, model); }
+            finally { await RefreshServicesAsync(); }
+        }
+        if (Services["MiDeviceService"] != "running")
+            throw new InvalidOperationException("小米设备服务未就绪，请检查组件。");
+    }
 
     internal static async Task<bool> ClientsRegisteredAsync() =>
         (await RunAsync(Core, "clients", "status")).GetProperty("state").GetString() == "registered";
@@ -278,7 +297,7 @@ internal sealed class ManagerRuntime
                 throw new InvalidOperationException("系统服务启动方式未生效，请刷新核对。");
             return;
         }
-        if (action == "remove" && services is ["MiService"] && Services["MiService"] == "running")
+        if (action == "remove" && services is ["MiService" or "MiDeviceService"] && Services[services[0]] == "running")
             return;
         string target = action switch { "start" => "running", "stop" => "stopped", "remove" => "missing",
             _ => throw new ArgumentException(nameof(action)) };
