@@ -82,6 +82,9 @@ internal sealed class XiaomiModes(ManagerRuntime manager) : IHardwarePlugin
         };
     }
 
+    internal async Task<bool> NeedsPowerSaveConfirmationAsync(int value) => value == 11 &&
+        !Flag((await manager.BusinessAsync("get_first_set_powersave", new { })).GetProperty("result"));
+
     public async Task SetAsync(int value)
     {
         var state = await ReadAsync(selectingTurbo: value == 3);

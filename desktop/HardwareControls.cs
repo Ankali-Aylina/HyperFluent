@@ -136,11 +136,36 @@ public sealed partial class MainWindow
         });
     }
 
+    private async Task<bool> ConfirmPowerSave(XamlRoot owner)
+    {
+        int seconds = 9;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = owner, RequestedTheme = Root.RequestedTheme, Title = "是否确认开启省电模式",
+            Content = "开启后仅支持连接同一 WLAN 网络下的设备，其他网络的设备将无法被发现和连接。",
+            PrimaryButtonText = "确认开启", CloseButtonText = $"取消（{seconds}s）", DefaultButton = ContentDialogButton.Close
+        };
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        timer.Tick += (_, _) =>
+        {
+            if (--seconds == 0) dialog.Hide();
+            else dialog.CloseButtonText = $"取消（{seconds}s）";
+        };
+        dialog.Opened += (_, _) => timer.Start();
+        dialog.Closed += (_, _) => timer.Stop();
+        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+    }
+
     private Grid HardwareSelector(IHardwarePlugin plugin, HardwareState state)
     {
         var grid = new Grid { ColumnSpacing = 6 };
         async void Apply(int value) => await Execute(async () =>
         {
+            if (plugin is XiaomiModes xiaomi)
+            {
+                if (value == state.Current) return;
+                if (await xiaomi.NeedsPowerSaveConfirmationAsync(value) && !await ConfirmPowerSave(grid.XamlRoot)) return;
+            }
             try
             {
                 await plugin.SetAsync(value);
