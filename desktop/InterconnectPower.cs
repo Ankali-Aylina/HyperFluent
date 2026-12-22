@@ -119,7 +119,7 @@ public sealed partial class MainWindow
     private string PowerDetail() => sharePower switch
     {
         { OnBattery: false, Accepted: false } => "已接通电源，使用电池时按设置启用互联节能。",
-        { OnBattery: true, Desired: true, Accepted: true, Preference: false } => "长续航档位会自动请求互联节能。",
+        { OnBattery: true, Desired: true, Accepted: true, Preference: false } => "省电档位会自动请求互联节能。",
         { OnBattery: true, Desired: true, Accepted: true } => "正在使用电池，已向互联宿主请求节能。",
         _ => "使用电池时降低互联耗电，接通电源后自动暂停。"
     };

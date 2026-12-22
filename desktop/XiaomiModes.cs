@@ -7,6 +7,8 @@ namespace HyperFluent.Desktop;
 
 internal sealed class XiaomiModes(ManagerRuntime manager) : IHardwarePlugin
 {
+    private enum ModeGroup { P58, Modern, M59A2, M54, M59As, Traditional }
+
     public string Name => "性能档位";
     public string Provider => $"小米电脑管家 · {ManagerRuntime.Version}";
 
@@ -34,7 +36,9 @@ internal sealed class XiaomiModes(ManagerRuntime manager) : IHardwarePlugin
         return int.Parse((await manager.BusinessAsync("get_workLoad_mode", new { })).GetProperty("mode").ToString());
     }
 
-    public async Task<HardwareState?> ReadAsync()
+    public Task<HardwareState?> ReadAsync() => ReadAsync(selectingTurbo: false);
+
+    private async Task<HardwareState?> ReadAsync(bool selectingTurbo)
     {
         var model = DetectModel();
         if (model == null) return null;
@@ -42,29 +46,48 @@ internal sealed class XiaomiModes(ManagerRuntime manager) : IHardwarePlugin
         var mode = await ReadModeAsync(manager);
         bool ac = !Flag((await Read("get_ac_power_status")).GetProperty("ac_power_status"));
         bool modern = Flag((await Read("is_support_longbatterylife_and_intelligent")).GetProperty("result"));
-        bool rated = ac && model is not ("TM2429" or "TM2430") &&
+        var group = GroupFor(model, modern);
+        bool checkAdapter = ac && group is ModeGroup.Modern or ModeGroup.M59A2 or ModeGroup.M54;
+        bool rated = (checkAdapter || selectingTurbo) &&
             Flag((await Read("get_workLoad_mode_decepticon_enable")).GetProperty("enable"));
-        return new HardwareState(mode, Options(model, modern, ac, rated));
+        if (selectingTurbo && !rated) throw new InvalidOperationException("当前电源不支持狂暴模式。");
+        return new HardwareState(mode, Options(group, ac, rated));
     }
 
-    internal static HardwareOption[] Options(string model, bool modern, bool ac, bool rated)
+    private static ModeGroup GroupFor(string model, bool modern) => model switch
     {
-        HardwareOption quiet = new(0, "安静"), balance = new(1, "均衡"), speed = new(2, "极速"),
-            turbo = new(3, "狂暴"), smart = new(10, "智能"), saver = new(11, "长续航");
-        if (model is "TM2429" or "TM2430") return [ac ? quiet : saver, smart, speed];
+        "TM2429" or "TM2430" => ModeGroup.P58,
+        "TM2409" or "TM2411" or "TM2424" or "TM2425" or "TM2426" or "TM2427" or "TM2428" => ModeGroup.Modern,
+        "TM2431" when ManagerRuntime.Version == ManagerRuntime.DefaultVersion => ModeGroup.Modern,
+        _ when modern => ModeGroup.Modern,
+        "TM2420" or "TM2421" => ModeGroup.M59A2,
+        "TM2422" or "TM2423" => ModeGroup.M54,
+        "TM2417" => ModeGroup.M59As,
+        _ => ModeGroup.Traditional
+    };
+
+    private static HardwareOption[] Options(ModeGroup group, bool ac, bool rated)
+    {
+        HardwareOption quiet = new(0, "静谧"), balance = new(1, "均衡"), speed = new(2, "极速"),
+            turbo = new(3, "狂暴"), smart = new(10, "智能"), saver = new(11, "省电");
         bool full = rated && ac;
-        if (modern || model is "TM2409" or "TM2411" or "TM2424" or "TM2425" or "TM2426" or "TM2427" or "TM2428" or "TM2431")
-            return [full ? quiet : saver, smart, full ? turbo : speed];
-        if (model is "TM2420" or "TM2421") return [full ? quiet : saver, balance, speed];
-        if (model is "TM2422" or "TM2423") return [full ? quiet : saver, smart, speed];
-        return model == "TM2417" || !full ? [quiet, balance, speed] : [quiet, balance, speed, turbo];
+        return group switch
+        {
+            ModeGroup.P58 => [ac ? quiet : saver, smart, speed],
+            ModeGroup.Modern => [full ? quiet : saver, smart, full ? turbo : speed],
+            ModeGroup.M59A2 => [full ? quiet : saver, balance, speed],
+            ModeGroup.M54 => [full ? quiet : saver, smart, speed],
+            ModeGroup.M59As => [quiet, balance, speed],
+            _ => [quiet, balance, speed, turbo]
+        };
     }
 
     public async Task SetAsync(int value)
     {
-        var state = await ReadAsync();
+        var state = await ReadAsync(selectingTurbo: value == 3);
         if (state == null || !state.Choices.Any(option => option.Value == value))
             throw new InvalidOperationException("当前机型或供电条件不支持该档位。");
+        if (state.Current == value) return;
         var result = await manager.BusinessAsync("set_workLoad_mode", new { mode = value });
         if (!Flag(result.GetProperty("result"))) throw new InvalidOperationException("原厂服务拒绝切换性能档位。");
     }
