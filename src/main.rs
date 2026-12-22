@@ -52,6 +52,9 @@ fn main() -> Result<()> {
             _ => bail!("{command} status | install <原始安装包> | remove"),
         };
         println!("{}", json!({"state":state}));
+        if action != "status" && state == "pending" {
+            std::process::exit(3010);
+        }
         return Ok(());
     }
     if let [command, action] = args
@@ -164,10 +167,15 @@ fn main() -> Result<()> {
         if args[0] == "setup" {
             services::start_interconnect(profile)?;
         }
+        let mut restart = false;
         for group in groups {
             progress::next(&format!("安装驱动 · {}", progress::driver(group)));
-            drivers::install_from(profile, group, &mut file, &installer)
+            let state = drivers::install_from(profile, group, &mut file, &installer)
                 .with_context(|| format!("未能安装 {group}"))?;
+            restart |= state == "pending";
+        }
+        if restart {
+            std::process::exit(3010);
         }
         return Ok(());
     }

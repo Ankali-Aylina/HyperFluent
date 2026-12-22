@@ -543,7 +543,8 @@ public sealed partial class MainWindow
             {
                 if (!manager.ManagedRuntime) throw new InvalidOperationException("不能更改原版驱动。");
                 SetupStatus.Text = "正在安装所选互联驱动…";
-                await manager.InstallSetupDriversAsync(setupPackage!.FilePath, driverGroups);
+                if (await manager.InstallSetupDriversAsync(setupPackage!.FilePath, driverGroups))
+                    await ShowDriverRestartNotice();
             }
         }
         else
@@ -558,7 +559,8 @@ public sealed partial class MainWindow
             setupPackage ??= await PrepareInstaller(setup.Source, this);
             if (setupPackage == null) throw new InvalidOperationException("已取消检查。可以重试或返回更换安装包。");
             SetupStatus.Text = $"等待管理员授权 · 安装小米 {ManagerRuntime.Version} 和 {driverGroups.Length} 组驱动";
-            await manager.DeployAsync(setupPackage.FilePath, driverGroups, withAccount);
+            if (await manager.DeployAsync(setupPackage.FilePath, driverGroups, withAccount))
+                await ShowDriverRestartNotice();
         }
         if (manager.ManagedRuntime && !ServicesReady)
             throw new InvalidOperationException("互联服务尚未全部就绪，请检查后重试。");

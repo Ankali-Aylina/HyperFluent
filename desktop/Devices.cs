@@ -125,6 +125,20 @@ public sealed partial class MainWindow
                 .FirstOrDefault(item => item.Aliases.Contains(id, StringComparer.OrdinalIgnoreCase));
             if (device != null) id = device.Id;
         }
+        if (method == "smartshare.padshare.event.*")
+        {
+            if (data.TryGetProperty("method", out var eventName))
+            {
+                if (eventName.ValueKind != JsonValueKind.String || eventName.GetString() is not string name ||
+                    !name.StartsWith("smartshare.padshare.event.coop.", StringComparison.Ordinal)) return;
+                method = name;
+            }
+            else if (data.TryGetProperty("position", out _) && !data.TryGetProperty("exception", out _) &&
+                pendingActions.TryGetValue(id, out var cast) && cast.Command == "padshare.coop.dropToPad" && cast.CastMode is 0 or 1)
+            {
+                method = cast.CastMode == 0 ? "smartshare.padshare.event.coop.cloneModeOn" : "smartshare.padshare.event.coop.extendModeOn";
+            }
+        }
         switch (method)
         {
             case "smartshare.deviceRing.event.updateDeviceRingStatus":
@@ -177,7 +191,7 @@ public sealed partial class MainWindow
             case "smartshare.padshare.event.coop.startDrop":
                 if (pendingActions.ContainsKey(id) || screens.ContainsKey(id) || !data.TryGetProperty("projectStatus", out var project)) return;
                 if (project.ToString() is "0" or "1")
-                    _ = WatchDeviceAction(id, project.ToString() == "0" ? "镜像屏幕到平板" : "扩展屏幕到平板", "padshare.coop.dropToPad");
+                    _ = WatchDeviceAction(id, project.ToString() == "0" ? "镜像屏幕到平板" : "扩展屏幕到平板", "padshare.coop.dropToPad", project.ToString() == "0" ? 0 : 1);
                 return;
             case "smartshare.padshare.event.coop.cloneModeOn": screens[id] = "屏幕镜像"; break;
             case "smartshare.padshare.event.coop.extendModeOn": screens[id] = "屏幕扩展"; break;
@@ -464,7 +478,10 @@ public sealed partial class MainWindow
                     var owner = ((FrameworkElement)sender).XamlRoot ?? quickWindow?.Content.XamlRoot ?? Root.XamlRoot;
                     var check = await PadConnection.ReadAsync();
                     string? warning = check.Warning(command == "padshare.coop.dropToPad");
-                    if (!await Confirm(label, warning == null ? $"对「{name}」执行此操作？" : $"目标设备：{name}\n\n{warning}",
+                    string message = warning == null ? $"对「{name}」执行此操作？" : $"目标设备：{name}\n\n{warning}";
+                    if (command == "padshare.coop.dropToPad" && castMode == 1)
+                        message += "\n\n部分电脑上，原版管家也可能只显示镜像，几秒后自动断开。若平板显示与电脑相同的画面，请在断开前按 Win + P，选择「扩展」。";
+                    if (!await Confirm(label, message,
                         warning == null ? "继续" : "仍要尝试", owner)) return;
                 }
                 else if (command == "deviceRing.startRingingDevice")
@@ -600,9 +617,9 @@ public sealed partial class MainWindow
             if (screen == null && !mouse && device.Has("padMirror"))
             {
                 if (page is null or "device" or "padMirrorClone")
-                    Add("镜像屏幕到平板", "padshare.coop.dropToPad", new { deviceId = id, projectStatus = 0 });
+                    Add("镜像屏幕到平板", "padshare.coop.dropToPad", new { deviceId = id, projectStatus = 0 }, 0);
                 if (page is null or "device" or "padMirrorExtend")
-                    Add("扩展屏幕到平板", "padshare.coop.dropToPad", new { deviceId = id, projectStatus = 1 });
+                    Add("扩展屏幕到平板", "padshare.coop.dropToPad", new { deviceId = id, projectStatus = 1 }, 1);
             }
             if (screen != null)
                 Add("结束投屏", "padshare.coop.castExit", new { deviceId = id });

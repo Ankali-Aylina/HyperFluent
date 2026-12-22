@@ -219,7 +219,7 @@ public sealed partial class MainWindow
                 args.Cancel = true;
                 AppWindow.Hide();
             }
-            else if (optionalTools.Any(tool => tool.Downloading))
+            else if (updateDownload != null || optionalTools.Any(tool => tool.Downloading))
             {
                 args.Cancel = true;
                 if (closingTools) return;

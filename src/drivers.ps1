@@ -92,8 +92,14 @@ function Get-PadState {
     return 'partial'
 }
 
+$script:restartRequired = $false
 function Invoke-PadTool([string]$program, [string[]]$parameters) {
     $output = & $program @parameters
+    $restartCode = if ($program -eq $pnp) { 3010 } else { 1 }
+    if ($LASTEXITCODE -eq $restartCode) {
+        $script:restartRequired = $true
+        return
+    }
     if ($LASTEXITCODE -ne 0) { throw "Driver operation failed ($LASTEXITCODE) $output" }
 }
 
@@ -148,7 +154,7 @@ if ($action -eq 'install') {
     }
     $state = Get-PadState
     if ($state -ne 'installed') { throw "Driver installation incomplete: $state" }
-    $state
+    if ($script:restartRequired) { 'pending' } else { $state }
     return
 }
 if ($action -ne 'remove' -or $state -notin 'installed','partial') { throw "Cannot remove driver state: $state" }
@@ -167,14 +173,16 @@ if (Test-Path -LiteralPath $busKey) {
     $instance = $record.GetValue('Instance')
     if ($instance -and $record.GetValue('Managed') -eq '1') {
         $packages = @(Get-PadPackages)
-        $devices = Get-PnpDevice | Where-Object { $_.Service -in $folders.Keys -and $_.Service -ne 'XiaomiBusEnumerator' }
-        foreach ($device in $devices) {
-            if (!($device.HardwareID | Where-Object { $_ -in $deviceIds })) { continue }
+        foreach ($device in Get-PnpDevice) {
+            $hardwareId = $device.HardwareID | Where-Object { $_ -in $deviceIds } | Select-Object -First 1
+            if (!$hardwareId) { continue }
+            $driver = [IO.Path]::GetFileName($hardwareId)
+            if ($device.Service -ne $driver -and !($driver -eq 'VirtualDisplayDriver' -and $device.Service -eq 'WUDFRd')) { continue }
             $parent = Get-PnpDeviceProperty -InstanceId $device.InstanceId -KeyName DEVPKEY_Device_Parent
             if ($parent.Data -ne $instance) { continue }
             if ($packageOnly -and $device.Present) { throw 'A matching virtual device is present.' }
             $inf = Get-PnpDeviceProperty -InstanceId $device.InstanceId -KeyName DEVPKEY_Device_DriverInfPath
-            $package = $packages | Where-Object Service -eq $device.Service
+            $package = $packages | Where-Object Service -eq $driver
             if (!$package -or $inf.Data -ne $package.Name) { throw 'Virtual device driver identity changed.' }
             Invoke-PadTool $pnp @('/remove-device',$device.InstanceId)
         }
@@ -191,4 +199,5 @@ foreach ($package in Get-PadPackages) {
 }
 if ((Get-PadDevices) -or (Get-PadPackages)) { throw 'Driver removal incomplete.' }
 Remove-Item -LiteralPath $owner
-Get-PadState
+$state = Get-PadState
+if ($script:restartRequired -and $state -eq 'missing') { 'pending' } else { $state }

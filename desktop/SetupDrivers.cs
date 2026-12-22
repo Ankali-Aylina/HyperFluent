@@ -37,6 +37,17 @@ public sealed partial class MainWindow
     private bool DriverHostBusy => manager.ProcessStatus(@"MiSmartShare\MiSmartShareHost") != "未运行" ||
         manager.ProcessStatus("XiaomiPCManager") != "未运行";
 
+    private async Task ShowDriverRestartNotice()
+    {
+        await new ContentDialog
+        {
+            XamlRoot = Root.XamlRoot,
+            Title = "需要重启电脑",
+            Content = "Windows 需要重启才能完成驱动更改。请保存工作并重启电脑，再使用相关功能或重新安装驱动。",
+            CloseButtonText = "知道了"
+        }.ShowAsync();
+    }
+
     private async Task AddDriverPlan(bool canInstall)
     {
         var drivers = RequiredDrivers(key => setup.Planned(key) != false).ToArray();

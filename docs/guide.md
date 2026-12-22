@@ -2,13 +2,20 @@
 
 [返回项目首页](../README.md) · [下载最新版](https://github.com/xiaobaiwud12/HyperFluent/releases/latest)
 
-HyperFluent 是独立的 Windows 桌面入口，用 WinUI 3 和 Rust 核心连接本机已验证的小米电脑管家运行时。当前桌面版本为 **0.6.2**，默认使用 **小米电脑管家 6.0.2.47**，可选 6.0.0.39（部分实机验证）。仓库不分发小米安装包或二进制文件。性能档位和厂商硬件控制通过可独立导入的机型插件提供。
+HyperFluent 是独立的 Windows 桌面入口，用 WinUI 3 和 Rust 核心连接本机已验证的小米电脑管家运行时。当前桌面版本为 **0.6.3**，默认使用 **小米电脑管家 6.0.2.47**，可选 6.0.0.39（部分实机验证）。仓库不分发小米安装包或二进制文件。性能档位和厂商硬件控制通过可独立导入的机型插件提供。
 
 ## 安装与更新
 
+在「设置 → 关于」可打开项目主页、查看发行说明或检查 HyperFluent 正式版更新。「启动时检查更新」默认关闭，开启后发现新版本只提醒，不自动下载或安装。更新不更换小米运行时、驱动或账号，也不删除用户设置和已导入的插件。
+
+发现新版后可阅读更新说明。下载时显示进度，可取消或重试。软件会按 GitHub 发布信息核对文件大小和 SHA-256；下载目录中的同名文件校验通过则复用，不一致时请先移走，软件不会覆盖它。
+
+- **MSI 安装版**：点「下载并安装」，待互联任务结束后打开安装向导。确认升级时安装程序会请求旧版退出。
+- **ZIP 便携版**：点「下载 ZIP」→「打开文件位置」，退出应用后解压到新目录。不会自动覆盖原目录；自行放入程序目录的插件请手动迁移。
+
 Windows x64 可用 MSI 安装到 `%ProgramFiles%\HyperFluent\App`，从开始菜单启动；也可解压完整 ZIP 后运行 `HyperFluent.Desktop.exe`。两者包含前端所需的 .NET 和 Windows App SDK 运行时。打开原厂管家还需要 x64 版 .NET 8 桌面运行时。「组件 → 选择安装包」可直接从小米官网下载，或选择本地 EXE、ZIP。
 
-安装完成可勾选启动，静默安装不运行向导。面向所有用户的 MSI 必须在已提权的终端中执行静默安装；普通终端执行 `/qn` 无法请求授权，会返回 1603（日志错误 1925）。更新前请先完成传输并退出托盘。同版本 ZIP 与 MSI 互换可在新目录启动后到「设置 → Windows 集成 → 迁移右键菜单」确认。此操作先移除旧注册，可能重置菜单排序；失败时请重新启用。
+安装完成可勾选启动，静默安装不运行向导。面向所有用户的 MSI 必须在已提权的终端中执行静默安装；普通终端执行 `/qn` 无法请求授权，会返回 1603（日志错误 1925）。升级前请先结束传输、投屏等互联任务。同版本 ZIP 与 MSI 互换可在新目录启动后到「设置 → Windows 集成 → 迁移右键菜单」确认。此操作先移除旧注册，可能重置菜单排序；失败时请重新启用。
 
 官方下载约 771 MiB，签名与版本检查通过后按版本在 `%LOCALAPPDATA%\HyperFluent\Packages` 保留原始 EXE，下次补装账号组件、驱动或卸载时可以复用。已有同名缓存不会被覆盖，如需重新下载请先移走该文件。本地 ZIP 只临时提取安装程序，不写入下载缓存。桌面端下载和解包的单文件上限为 2 GiB。命令行核心仍接收 EXE。0.5.53 起，仅应用内官方下载时登记文件身份；卸载时不会清理仍对应托管运行时的原包、无记录的旧缓存或用户选取的本地包。
 
@@ -124,10 +131,10 @@ Windows x64 可用 MSI 安装到 `%ProgramFiles%\HyperFluent\App`，从开始菜
 
 | 目录 | 内容 |
 | --- | --- |
-| `desktop/` | WinUI 3 桌面应用（0.6.2，非打包，x64） |
+| `desktop/` | WinUI 3 桌面应用（0.6.3，非打包，x64） |
 | `hardware/`、`plugins/` | 硬件插件契约与 ThinkBook 21LF 适配 |
 | `midrop/` | 独立 MiDropExt 的构建脚本和 HyperFluent 转发程序 |
-| `src/` | Rust 核心 `hyperfluent-core.exe`（0.6.2），负责校验、部署、进程、服务和键鼠、投屏、摄像头驱动管理 |
+| `src/` | Rust 核心 `hyperfluent-core.exe`（0.6.3），负责校验、部署、进程、服务和键鼠、投屏、摄像头驱动管理 |
 | `cli/` | 诊断 CLI（0.1.0）：仅提供 `inspect`、`stage`、`component` |
 | `docs/` | 首次配置、硬件插件和 MIPCPlus 集成说明 |
 
@@ -143,11 +150,11 @@ Windows x64 可用 MSI 安装到 `%ProgramFiles%\HyperFluent\App`，从开始菜
 dotnet build .\desktop\HyperFluent.Desktop.csproj -c Release
 ```
 
-在 PowerShell 7 中执行 `.\publish.ps1` 生成 `release/HyperFluent-0.6.2-win-x64.zip` 和同名 MSI。首次构建需要 Git 和网络，WiX 5 通过 NuGet 还原。已有同名输出时，请用 `-Destination` 指向新目录。发布包附带独立扩展的对应源码。仅重新打包 MSI 时，运行 `.\installer\Build.ps1 -AppFolder <未运行过的发布目录>`。
+在 PowerShell 7 中执行 `.\publish.ps1` 生成 `release/HyperFluent-0.6.3-win-x64.zip` 和同名 MSI。首次构建需要 Git 和网络，WiX 5 通过 NuGet 还原。已有同名输出时，请用 `-Destination` 指向新目录。发布包附带独立扩展的对应源码。仅重新打包 MSI 时，运行 `.\installer\Build.ps1 -AppFolder <未运行过的发布目录>`。
 
-对本机生成的可信发布包，在 PowerShell 7.3 或以上运行 `.\installer\VerifyLayout.ps1 -Zip .\release\HyperFluent-0.6.2-win-x64.zip -Destination .\.local\layout062`。脚本用同名 MSI 做管理提取，逐文件比较应用目录的相对路径、大小和内容，不安装到系统。请指定未使用的目录；映像和日志保留供复查。此检查不替代安装、升级、修复和卸载验收。
+对本机生成的可信发布包，在 PowerShell 7.3 或以上运行 `.\installer\VerifyLayout.ps1 -Zip .\release\HyperFluent-0.6.3-win-x64.zip -Destination .\.local\layout063`。脚本用同名 MSI 做管理提取，逐文件比较应用目录的相对路径、大小和内容，不安装到系统。请指定未使用的目录；映像和日志保留供复查。此检查不替代安装、升级、修复和卸载验收。
 
-本体实装后可在启动应用前运行 `.\installer\VerifyLayout.ps1 -Zip .\release\HyperFluent-0.6.2-win-x64.zip -Installed`，只读比较 `%ProgramFiles%\HyperFluent\App` 和对应 ZIP，不检查或修改小米运行时。
+本体实装后可在启动应用前运行 `.\installer\VerifyLayout.ps1 -Zip .\release\HyperFluent-0.6.3-win-x64.zip -Installed`，只读比较 `%ProgramFiles%\HyperFluent\App` 和对应 ZIP，不检查或修改小米运行时。
 
 应用、剪贴板与互传的 ICO 和 PNG 已随源码提供。修改 SVG 后，使用 Node.js 和 `@resvg/resvg-js@2.6.2` 执行 `node desktop/Assets/render-icons.cjs` 重新生成，不是发布依赖。
 
@@ -226,6 +233,8 @@ dotnet build .\cli\HyperFluent.csproj -c Release
 - 命令行支持 `hyperfluent-core pad-drivers status`、`hyperfluent-core pad-drivers install <原始安装包>` 及 `hyperfluent-core pad-drivers remove`。安装与移除需在管理员终端运行。
 
 ## 平板投屏驱动
+
+**选择扩展后只显示镜像，几秒后自动断开？** 原版小米电脑管家也可能出现此问题。请在平板出现电脑画面后、连接断开前，在电脑上按 **Win + P**，选择「扩展」。若已断开，请重新发起扩展后再尝试。
 
 「工具 → 屏幕扩展 → 屏幕排列 → 更改」和控制中心的同一设置会打开 Windows 显示设置。可在这里调整扩展屏与本机屏幕的位置。若系统设置已最小化，请从任务栏恢复。
 

@@ -114,7 +114,7 @@ internal sealed class ManagerRuntime
         await installer.WaitForExitAsync();
         exit.Cancel();
         await steps;
-        if (arguments[0] == "uninstall-full" && installer.ExitCode == 3010) return true;
+        if (installer.ExitCode == 3010) return true;
         if (installer.ExitCode != 0 && error != null)
             throw new InvalidOperationException((await error).Trim());
         if (installer.ExitCode != 0)
@@ -144,16 +144,18 @@ internal sealed class ManagerRuntime
         if (running.Length != 0) await ManageAsync("stop", running);
     }
 
-    internal async Task DeployAsync(string path, string[]? setupDrivers = null, bool withAccount = false)
+    internal async Task<bool> DeployAsync(string path, string[]? setupDrivers = null, bool withAccount = false)
     {
         if (Versions.Any(Installed)) throw new InvalidOperationException("已检测到原版管家或托管运行时，请刷新组件页核对现有安装。");
-        if (setupDrivers == null) await ElevateAsync("deploy", path);
-        else if (withAccount) await ElevateAsync(ReportStep, ["setup", path, "--account", .. setupDrivers]);
-        else await ElevateAsync(ReportStep, ["setup", path, .. setupDrivers]);
+        bool restart;
+        if (setupDrivers == null) restart = await ElevateAsync("deploy", path);
+        else if (withAccount) restart = await ElevateAsync(ReportStep, ["setup", path, "--account", .. setupDrivers]);
+        else restart = await ElevateAsync(ReportStep, ["setup", path, .. setupDrivers]);
         await ConnectAsync();
+        return restart;
     }
 
-    internal Task InstallSetupDriversAsync(string path, string[] groups) =>
+    internal Task<bool> InstallSetupDriversAsync(string path, string[] groups) =>
         ElevateAsync(ReportStep, ["setup-drivers", path, .. groups]);
 
     internal async Task CheckRemovalAsync()
@@ -182,7 +184,7 @@ internal sealed class ManagerRuntime
     internal static async Task<string> PadDriverStatusAsync(string group) =>
         (await RunAsync(Core, group, "status")).GetProperty("state").GetString()!;
 
-    internal static Task SetPadDriversAsync(string group, string? installer) => installer == null
+    internal static Task<bool> SetPadDriversAsync(string group, string? installer) => installer == null
         ? ElevateAsync(group, "remove")
         : ElevateAsync(group, "install", installer);
 

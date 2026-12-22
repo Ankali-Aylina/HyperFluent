@@ -10,10 +10,16 @@ public sealed partial class MainWindow
     [DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
     private static extern int SHGetKnownFolderPath(in Guid folder, uint flags, nint token, [MarshalAs(UnmanagedType.LPWStr)] out string path);
 
-    private static string[] FindInstallers()
+    private static string DownloadsFolder()
     {
         const uint dontVerify = 0x4000;
         Marshal.ThrowExceptionForHR(SHGetKnownFolderPath(new Guid("374DE290-123F-4565-9164-39C4925E467B"), dontVerify, 0, out string downloads));
+        return downloads;
+    }
+
+    private static string[] FindInstallers()
+    {
+        string downloads = DownloadsFolder();
         var sources = new List<string>();
         if (File.Exists(InstallerPackage.CachePath)) sources.Add(InstallerPackage.CachePath);
         foreach (var folder in new[] { AppContext.BaseDirectory, downloads })

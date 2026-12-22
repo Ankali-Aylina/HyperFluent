@@ -12,7 +12,8 @@ public sealed partial class MainWindow
     private Task StopToolDownloads()
     {
         closingTools = true;
-        return Task.WhenAll(optionalTools.Select(tool => tool.StopWatchingAsync()));
+        updateDownload?.Cancel();
+        return Task.WhenAll(optionalTools.Select(tool => tool.StopWatchingAsync()).Append(updateTask));
     }
 
     private sealed class OptionalTool

@@ -26,7 +26,7 @@ public sealed partial class MainWindow : Window
     private bool loadPending;
     private Process? toolClient;
     private bool maintenanceRequested;
-    private enum PageSection { Top, Tasks, Receiver, Modules, Settings, Handoff, Hotspot, Integration }
+    private enum PageSection { Top, Tasks, Receiver, Modules, Settings, Handoff, Hotspot, Integration, About }
     private (NavigationViewItem Page, PageSection Section)? pendingSection;
     private int currentScope = -1;
 
@@ -93,6 +93,9 @@ public sealed partial class MainWindow : Window
             if (Registry.GetValue(Preferences, "Theme", null) is int theme)
                 Root.RequestedTheme = (ElementTheme)theme;
             ThemeChoice.SelectedIndex = (int)Root.RequestedTheme;
+            CheckUpdatesOnStart.IsOn = Registry.GetValue(Preferences, "CheckUpdatesOnStart", null) is 1;
+            CheckUpdatesOnStart.Toggled += (_, _) => Registry.SetValue(Preferences, "CheckUpdatesOnStart", CheckUpdatesOnStart.IsOn ? 1 : 0);
+            if (!configure && !quick && CheckUpdatesOnStart.IsOn) _ = CheckForUpdatesAsync(automatic: true);
             loginSession = startup;
             background = Registry.GetValue(Preferences, "KeepRunning", null) is 1;
             AddTools();
@@ -237,6 +240,7 @@ public sealed partial class MainWindow : Window
             case PageSection.Receiver: RevealSection(Receiver.IsEnabled ? Receiver : ShareModule); break;
             case PageSection.Modules: RevealSection(FeatureManagement); break;
             case PageSection.Integration: RevealSection(IntegrationHeading); break;
+            case PageSection.About: RevealSection(AboutHeading); break;
             case PageSection.Settings: RevealSection(SettingRows); break;
         }
     }
@@ -574,7 +578,12 @@ public sealed partial class MainWindow : Window
             action.Tag = null;
             action.Content = "重新检查";
             hint.Text = "操作后请重新检查驱动状态。";
-            await ManagerRuntime.SetPadDriversAsync(group, package?.FilePath);
+            if (await ManagerRuntime.SetPadDriversAsync(group, package?.FilePath))
+            {
+                hint.Text = "请重启电脑后重新检查驱动状态。";
+                await ShowDriverRestartNotice();
+                return;
+            }
         }
         string state = await ManagerRuntime.PadDriverStatusAsync(group);
         hint.Text = state switch

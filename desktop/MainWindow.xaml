@@ -365,8 +365,41 @@
                             <TextBlock x:Name="IntegrationHeading" Text="Windows 集成" Style="{StaticResource Section}"/>
                             <ContentControl x:Name="ExtensionRow" HorizontalContentAlignment="Stretch"/>
                             <ContentControl x:Name="SendToRow" HorizontalContentAlignment="Stretch"/>
-                            <TextBlock Text="关于" Style="{StaticResource Section}"/>
-                            <TextBlock x:Name="Versions" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                            <TextBlock x:Name="AboutHeading" Text="关于" Style="{StaticResource Section}"/>
+                            <Grid Style="{StaticResource Panel}" RowDefinitions="Auto,Auto" RowSpacing="10">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+                                    <Image Source="ms-appx:///Assets/HyperFluent.png" Width="44" Height="44"/>
+                                    <TextBlock Grid.Column="1" x:Name="Versions" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                                </Grid>
+                                <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8">
+                                    <HyperlinkButton Content="项目主页" NavigateUri="https://github.com/xiaobaiwud12/HyperFluent"/>
+                                    <HyperlinkButton Content="发行说明与下载" NavigateUri="https://github.com/xiaobaiwud12/HyperFluent/releases/latest"/>
+                                </StackPanel>
+                            </Grid>
+                            <Grid Style="{StaticResource Panel}" RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="*,Auto" RowSpacing="14">
+                                <StackPanel Spacing="3" VerticalAlignment="Center">
+                                    <TextBlock Text="HyperFluent 更新" Style="{StaticResource BodyStrongTextBlockStyle}"/>
+                                    <TextBlock x:Name="UpdateStatus" Style="{StaticResource Detail}" Text="从 GitHub 检查最新正式版。" AutomationProperties.LiveSetting="Polite"/>
+                                </StackPanel>
+                                <Button Grid.Column="1" x:Name="CheckUpdateButton" Content="检查更新" Click="CheckUpdateClick" HorizontalAlignment="Right"/>
+                                <StackPanel Grid.Row="1" Spacing="3" VerticalAlignment="Center">
+                                    <TextBlock Text="启动时检查更新" TextWrapping="Wrap"/>
+                                    <TextBlock Style="{StaticResource Detail}" Text="有新版本时提醒，不自动下载或安装。"/>
+                                </StackPanel>
+                                <ToggleSwitch Grid.Row="1" Grid.Column="1" x:Name="CheckUpdatesOnStart" HorizontalAlignment="Right" MinWidth="0" OnContent="" OffContent="" AutomationProperties.Name="启动时检查更新"/>
+                                <StackPanel x:Name="UpdateDetails" Grid.Row="2" Grid.ColumnSpan="2" Visibility="Collapsed" Spacing="10">
+                                    <TextBlock x:Name="UpdateVersion" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap"/>
+                                    <ScrollViewer MaxHeight="180" VerticalScrollBarVisibility="Auto">
+                                        <TextBlock x:Name="UpdateNotes" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                                    </ScrollViewer>
+                                    <ProgressBar x:Name="UpdateProgress" Minimum="0" Maximum="100" Visibility="Collapsed" AutomationProperties.Name="更新下载进度"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button x:Name="DownloadUpdate" Click="DownloadUpdateClick" Style="{StaticResource AccentButtonStyle}"/>
+                                        <Button x:Name="CancelUpdate" Content="取消下载" Click="CancelUpdateClick" Visibility="Collapsed"/>
+                                        <Button x:Name="RevealUpdate" Content="打开文件位置" Click="RevealUpdateClick" Visibility="Collapsed"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Grid>
                             <TextBlock Style="{StaticResource Detail}" Text="独立开源项目。小米服务、设备支持及登录由官方客户端提供。"/>
                         </StackPanel>
                     </Grid>
