@@ -5,6 +5,11 @@ body:
   - type: markdown
     attributes:
       value: 请用标题概括出错场景。机型适配和性能档位请选「硬件实测与适配」。公开内容请遮挡账号、二维码、设备名、个人路径和剪贴板内容。
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: 脱敏诊断（可选）
+      description: 在「设置 → 关于 → 预览诊断报告」核对后复制 Markdown 粘贴于此。不要上传完整日志或包含个人信息的截图。
   - type: input
     id: environment
     attributes:

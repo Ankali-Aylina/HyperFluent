@@ -277,7 +277,8 @@ public sealed partial class MainWindow : Window
         or UnauthorizedAccessException or TimeoutException or JsonException or KeyNotFoundException or COMException
         or FormatException or InvalidDataException or System.Xml.XmlException or OverflowException or System.Management.ManagementException or OperationCanceledException;
 
-    private async Task Execute(Func<Task> operation, bool passive = false)
+    private async Task Execute(Func<Task> operation, bool passive = false,
+        [System.Runtime.CompilerServices.CallerMemberName] string caller = "")
     {
         if (Busy.IsActive)
         {
@@ -306,12 +307,14 @@ public sealed partial class MainWindow : Window
                 await ReadFeatures(overview: true);
             }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException error)
         {
+            lastFailure = (Configuring ? $"初始配置 · {setup.Step}" : caller, DiagnosticReport.Describe(error));
             Show("互联响应超时。请先查询当前状态，避免重复操作。", InfoBarSeverity.Warning);
         }
         catch (Exception error) when (IsOperationError(error))
         {
+            lastFailure = (Configuring ? $"初始配置 · {setup.Step}" : caller, DiagnosticReport.Describe(error));
             Show(string.IsNullOrWhiteSpace(error.Message) ? $"操作未完成（0x{error.HResult:X8}）。" : error.Message, InfoBarSeverity.Error);
         }
         finally

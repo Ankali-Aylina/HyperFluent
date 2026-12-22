@@ -232,9 +232,11 @@ internal sealed class ManagerRuntime
         if (!await ClientsRegisteredAsync()) throw new InvalidOperationException("未能核对管家和账号组件的安装信息。");
     }
 
+    internal static Task<JsonElement> ReadServicesAsync() => RunAsync(Core, "services", "status");
+
     internal async Task RefreshServicesAsync()
     {
-        var results = await RunAsync(Core, "services", "status");
+        var results = await ReadServicesAsync();
         Services = results.EnumerateArray().ToDictionary(
             item => item.GetProperty("name").GetString()!, item => item.GetProperty("state").GetString()!);
         StartupModes = results.EnumerateArray().Where(item => item.GetProperty("startType").ValueKind == JsonValueKind.Number)
