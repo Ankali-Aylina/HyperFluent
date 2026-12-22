@@ -7,7 +7,6 @@ namespace HyperFluent.Desktop;
 internal sealed class InstallerPackage : IDisposable
 {
     private static string OfficialUrl => RuntimeProfile.For(ManagerRuntime.Version).Download;
-    private const long SizeLimit = 2L * 1024 * 1024 * 1024;
     private static readonly HttpClient Client = new(new HttpClientHandler { AllowAutoRedirect = false });
     internal static string CachePath => InstallerCache.Location(ManagerRuntime.Version);
 
@@ -82,7 +81,7 @@ internal sealed class InstallerPackage : IDisposable
                         if (response.StatusCode != HttpStatusCode.OK)
                             throw new IOException($"小米官方下载返回 HTTP {(int)response.StatusCode}，可改用本地安装包。");
                         using var input = await response.Content.ReadAsStreamAsync(timeout.Token);
-                        await CopyPackage(input, archive, response.Content.Headers.ContentLength, "正在下载小米电脑管家", progress, timeout.Token);
+                        await PackageTransfer.CopyPackage(input, archive, response.Content.Headers.ContentLength, "正在下载小米电脑管家", progress, timeout.Token);
                     }
                     catch (OperationCanceledException) when (!token.IsCancellationRequested)
                     {
@@ -98,7 +97,7 @@ internal sealed class InstallerPackage : IDisposable
                         throw new InvalidDataException("ZIP 中应只有一个 EXE 安装包。请解压后选择需要的原始 EXE。");
                     using var installer = candidates[0].Open();
                     await using var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true);
-                    await CopyPackage(installer, output, candidates[0].Length, "正在提取安装包", progress, token);
+                    await PackageTransfer.CopyPackage(installer, output, candidates[0].Length, "正在提取安装包", progress, token);
                 }
             }
             var report = await Inspect(path);
@@ -120,25 +119,5 @@ internal sealed class InstallerPackage : IDisposable
                 directory.Delete();
             }
         }
-    }
-
-    internal static async Task CopyPackage(Stream input, Stream output, long? length, string label,
-        IProgress<(string Label, int? Percent)> progress, CancellationToken token)
-    {
-        if (length is <= 0 or > SizeLimit) throw new InvalidDataException("安装包不能为空或超过 2 GiB。");
-        var buffer = new byte[131072];
-        long written = 0;
-        int? previous = -1;
-        int count;
-        while ((count = await input.ReadAsync(buffer, token)) != 0)
-        {
-            written += count;
-            if (written > SizeLimit || written > length) throw new InvalidDataException("安装包超过允许的大小。");
-            await output.WriteAsync(buffer.AsMemory(0, count), token);
-            int? percent = (int?)(written * 100 / length);
-            if (percent != previous) progress.Report((label, percent));
-            previous = percent;
-        }
-        if (length.HasValue && written != length) throw new InvalidDataException("安装包不完整，请重新获取。");
     }
 }

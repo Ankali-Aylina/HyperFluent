@@ -31,7 +31,7 @@ internal static class MipcPlusPackage
         timeout.CancelAfter(TimeSpan.FromMinutes(3));
         using var input = await response.Content.ReadAsStreamAsync(timeout.Token);
         using var archive = new MemoryStream();
-        await InstallerPackage.CopyPackage(input, archive, 12279892, "正在下载 MIPCPlus", progress, timeout.Token);
+        await PackageTransfer.CopyPackage(input, archive, 12279892, "正在下载 MIPCPlus", progress, timeout.Token);
         progress.Report(("正在校验并解压 MIPCPlus", null));
         archive.Position = 0;
         if (Convert.ToHexString(await SHA256.HashDataAsync(archive, token)) != ArchiveDigest)
