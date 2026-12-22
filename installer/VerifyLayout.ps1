@@ -35,6 +35,9 @@ try {
         if (!$entry.Name) { continue }
         if (!$entry.FullName.StartsWith($prefix, [StringComparison]::Ordinal)) { throw "ZIP 根目录错误：$($entry.FullName)" }
         $relative = $entry.FullName.Substring($prefix.Length)
+        if ($relative -match '(^|/)(\.local|\.git|\.codex-attachments|Runtime|MiSmartShare|MiService|XiaomiPCManager)(/|$)|(^|/)(XiaomiPCManager.*\.exe|MiService\.exe|MiSmartShareHost\.exe)$|\.(pfx|p12|key|log|dmp|qcow2|iso|vhdx|pdb)$') {
+            throw "发行包包含禁止发布的文件：$relative"
+        }
         $file = $files[$relative]
         if (!$file) { throw "$source 缺少文件或 ZIP 条目重复：$relative" }
         if ($entry.Length -ne $file.Length) { throw "文件大小不一致：$relative" }

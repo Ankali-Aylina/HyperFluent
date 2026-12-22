@@ -13,7 +13,7 @@ $license = Get-Content -LiteralPath (Join-Path $folder.FullName 'LICENSE') -Raw
 $rtf = '{\rtf1\ansi{\fonttbl{\f0 Segoe UI;}}\f0\fs18 ' + ($license -replace '\r?\n', '\par ') + '}'
 [IO.Directory]::CreateDirectory("$PSScriptRoot/obj") | Out-Null
 [IO.File]::WriteAllText("$PSScriptRoot/obj/License.rtf", $rtf, [Text.Encoding]::ASCII)
-dotnet build "$PSScriptRoot/HyperFluent.wixproj" -c Release --no-incremental "-p:AppFolder=$($folder.FullName)" "-p:AppVersion=$release" -v:minimal
+dotnet build "$PSScriptRoot/HyperFluent.wixproj" -c Release --no-incremental -p:RestoreLockedMode=true "-p:AppFolder=$($folder.FullName)" "-p:AppVersion=$release" -v:minimal
 if ($LASTEXITCODE -ne 0) { throw 'MSI 构建失败' }
 Copy-Item -LiteralPath "$PSScriptRoot/bin/Release/$name" -Destination $destination
 Get-Item -LiteralPath $destination | Select-Object FullName, Length

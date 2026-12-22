@@ -1,0 +1,23 @@
+#requires -Version 7.3
+param([string]$Version, [string]$PackageDirectory)
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+Push-Location "$PSScriptRoot/.."
+try {
+    $current = & ./eng/Check-Version.ps1 -Version $Version
+    Write-Host "HyperFluent $current - Windows x64"
+    cargo test --release --locked --bin hyperfluent-core
+    foreach ($project in 'Modes','Panel','Diagnostics') {
+        dotnet run --project "tests/$project" -c Release -p:RestoreLockedMode=true
+    }
+    pwsh -NoLogo -NoProfile -File ./tests/Drivers.ps1
+    if ($PackageDirectory) {
+        & ./publish.ps1 -Destination $PackageDirectory
+        $zip = Join-Path $PackageDirectory "HyperFluent-$current-win-x64.zip"
+        & ./installer/VerifyLayout.ps1 -Zip $zip -Destination (Join-Path $PackageDirectory 'layout')
+    }
+    else {
+        dotnet build desktop/HyperFluent.Desktop.csproj -c Release -p:RestoreLockedMode=true
+    }
+}
+finally { Pop-Location }

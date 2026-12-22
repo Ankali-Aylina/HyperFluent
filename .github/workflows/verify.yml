@@ -1,0 +1,50 @@
+name: Windows checks
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    name: Test, build and compare MSI + ZIP
+    runs-on: windows-2025
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Run regression suites and verify packages
+        env:
+          REQUESTED: ${{ inputs.version }}
+        run: ./eng/Test.ps1 -Version $env:REQUESTED -PackageDirectory release
+      - name: Save tested release assets
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: windows-x64-${{ github.sha }}
+          path: |
+            release/HyperFluent-*-win-x64.msi
+            release/HyperFluent-*-win-x64.zip
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 10
