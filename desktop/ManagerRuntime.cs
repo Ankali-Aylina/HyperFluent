@@ -71,16 +71,19 @@ internal sealed class ManagerRuntime
 
     internal Action<int, int, string>? ReportStep { get; set; }
 
-    private static async Task ReadSteps(NamedPipeServerStream pipe, Action<int, int, string> report, CancellationToken exit)
+    private static async Task<string?> ReadSteps(NamedPipeServerStream pipe, Action<int, int, string>? report, CancellationToken exit)
     {
         try { await pipe.WaitForConnectionAsync(exit); }
-        catch (OperationCanceledException) when (exit.IsCancellationRequested) { return; }
+        catch (OperationCanceledException) when (exit.IsCancellationRequested) { return null; }
         using var reader = new StreamReader(pipe, Encoding.UTF8, leaveOpen: true);
         while (await reader.ReadLineAsync() is { } line)
         {
             var fields = line.Split('\t', 3);
-            report(int.Parse(fields[0]), int.Parse(fields[1]), fields[2]);
+            const string failure = "!ERROR ";
+            if (fields[2].StartsWith(failure, StringComparison.Ordinal)) return fields[2][failure.Length..];
+            report?.Invoke(int.Parse(fields[0]), int.Parse(fields[1]), fields[2]);
         }
+        return null;
     }
 
     private static Task<bool> ElevateAsync(params string[] arguments) => ElevateAsync(null, arguments);
@@ -96,29 +99,28 @@ internal sealed class ManagerRuntime
         };
         if (capture) start.StandardErrorEncoding = Encoding.UTF8;
         string id = Guid.NewGuid().ToString("N");
-        using var pipe = report == null ? null : new NamedPipeServerStream("HyperFluent.Progress." + id,
+        using var pipe = new NamedPipeServerStream("HyperFluent.Progress." + id,
             PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-        if (pipe != null)
-        {
-            start.ArgumentList.Add("--progress");
-            start.ArgumentList.Add(id);
-        }
+        start.ArgumentList.Add("--progress");
+        start.ArgumentList.Add(id);
         start.ArgumentList.Add("--runtime");
         start.ArgumentList.Add(Version);
         foreach (var argument in arguments)
             start.ArgumentList.Add(argument);
         using var installer = Process.Start(start)!;
         using var exit = new CancellationTokenSource();
-        var steps = pipe == null ? Task.CompletedTask : ReadSteps(pipe, report!, exit.Token);
+        var steps = ReadSteps(pipe, report, exit.Token);
         var error = capture ? installer.StandardError.ReadToEndAsync() : null;
         await installer.WaitForExitAsync();
         exit.Cancel();
-        await steps;
+        string? detail = await steps;
         if (installer.ExitCode == 3010) return true;
+        if (installer.ExitCode != 0 && detail != null)
+            throw new InvalidOperationException(detail);
         if (installer.ExitCode != 0 && error != null)
             throw new InvalidOperationException((await error).Trim());
         if (installer.ExitCode != 0)
-            throw new InvalidOperationException($"运行时操作未完成，退出码 {installer.ExitCode}。请核对组件状态和管理员权限。");
+            throw new InvalidOperationException($"运行时操作未完成，退出码 {installer.ExitCode}。");
         return false;
     }
 

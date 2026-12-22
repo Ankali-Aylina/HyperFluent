@@ -13,7 +13,15 @@ use anyhow::{Context, Result, bail, ensure};
 use serde_json::json;
 use std::{env, path::Path};
 
-fn main() -> Result<()> {
+fn main() {
+    if let Err(error) = run() {
+        progress::failure(&error);
+        eprintln!("{error:#}");
+        std::process::exit(1);
+    }
+}
+
+fn run() -> Result<()> {
     let argv: Vec<_> = env::args().skip(1).collect();
     let mut args = argv.as_slice();
     if let [flag, id, rest @ ..] = args

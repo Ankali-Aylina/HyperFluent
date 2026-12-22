@@ -47,6 +47,11 @@ pub fn detail(label: &str) {
     send(label, false);
 }
 
+pub fn failure(error: &anyhow::Error) {
+    let label = format!("!ERROR {error:#}").replace(['\t', '\r', '\n'], " ");
+    send(&label, false);
+}
+
 fn send(label: &str, advance: bool) {
     REPORTER.with_borrow_mut(|slot| {
         if let Some(report) = slot {
