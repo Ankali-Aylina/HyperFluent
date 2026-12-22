@@ -6,12 +6,27 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $archive = Get-Item -LiteralPath $Zip
+if ($archive.Name -cnotmatch '^HyperFluent-(\d+\.\d+\.\d+)-win-x64\.zip$') { throw 'ZIP 文件名不符合发行规范' }
+$version = $Matches[1]
 if ($Installed) {
     $root = Join-Path $env:ProgramW6432 'HyperFluent/App'
     $source = '安装目录'
 }
 else {
     $msi = Get-Item -LiteralPath ([IO.Path]::ChangeExtension($archive.FullName, '.msi'))
+    $installer = New-Object -ComObject WindowsInstaller.Installer
+    $database = $installer.OpenDatabase($msi.FullName, 0)
+    try {
+        $view = $database.OpenView("SELECT Value FROM Property WHERE Property = 'ProductVersion'")
+        $view.Execute()
+        $product = $view.Fetch().StringData(1)
+        $view.Close()
+    }
+    finally {
+        if ($view) { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($view) }
+        [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($database)
+    }
+    if ($product -cne $version) { throw "MSI ProductVersion $product 与文件名 $version 不一致" }
     $target = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Destination)
     if (Test-Path -LiteralPath $target) { throw "请指定未使用的管理提取目录：$target" }
     [IO.Directory]::CreateDirectory($target) | Out-Null
@@ -21,6 +36,11 @@ else {
     if ($process.ExitCode -ne 0) { throw "MSI 管理提取失败：$($process.ExitCode)，见 $log" }
     $root = Join-Path $target 'PFiles64/HyperFluent/App'
     $source = 'MSI 管理映像'
+}
+$desktop = (Get-Item -LiteralPath "$root/HyperFluent.Desktop.exe").VersionInfo.FileVersion
+$extension = ([xml](Get-Content -LiteralPath "$root/MiDropExt/AppxManifest.xml" -Raw)).Package.Identity.Version
+if ($desktop -cne "$version.0" -or $extension -cne "$version.0") {
+    throw "桌面版本 $desktop 或右键扩展 $extension 与文件名 $version 不一致"
 }
 $files = @{}
 foreach ($file in Get-ChildItem -LiteralPath $root -File -Recurse -Force) {

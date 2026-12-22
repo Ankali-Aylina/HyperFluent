@@ -9,6 +9,7 @@ $destination = Join-Path $folder.Parent.FullName $name
 if (Test-Path -LiteralPath $destination) { throw "已存在 $destination" }
 cargo build --manifest-path "$PSScriptRoot/../Cargo.toml" --lib --release --locked
 if ($LASTEXITCODE -ne 0) { throw '无法生成卸载入口' }
+& "$PSScriptRoot/Check-NativeDependencies.ps1" -AppFolder $folder.FullName
 $license = Get-Content -LiteralPath (Join-Path $folder.FullName 'LICENSE') -Raw
 $rtf = '{\rtf1\ansi{\fonttbl{\f0 Segoe UI;}}\f0\fs18 ' + ($license -replace '\r?\n', '\par ') + '}'
 [IO.Directory]::CreateDirectory("$PSScriptRoot/obj") | Out-Null
