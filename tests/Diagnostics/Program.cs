@@ -13,10 +13,17 @@ foreach (string secret in sensitive)
     report.Driver("camera-drivers", secret);
     report.Plugin(false, secret, false, true);
     report.Error("操作", DiagnosticReport.Describe(new IOException(secret)));
+    var launch = new RuntimeOperationException(["deploy-account", secret], 1, secret);
+    if (!launch.Message.Contains(secret)) throw new InvalidOperationException("Missing local failure detail");
+    report.Error("账号", DiagnosticReport.Describe(launch));
+    if (!report.Markdown().Contains("提取并验证小米账号组件 · 退出码 1")) throw new InvalidOperationException("Missing account stage");
     if (report.Markdown().Contains(secret) || !report.Markdown().Contains("未能完整检查"))
         throw new InvalidDataException("Unsafe diagnostic output or false negative restart status");
 }
 var known = New("独立部署", "TM2420");
+known.Error("登录", DiagnosticReport.Describe(new RuntimeOperationException(["services", "start", "MiService"], 1, "private")));
+if (!known.Markdown().Contains("登记并启动小米账号服务 · 退出码 1") || known.Markdown().Contains("private"))
+    throw new InvalidOperationException("Account service status");
 known.Service("MiService", "external");
 known.Service("MAFSvr", "running");
 known.Driver("pad-drivers", "pending");

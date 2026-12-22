@@ -39,7 +39,7 @@ public sealed partial class MainWindow
         string markdown = report.Markdown();
         var preview = new TextBox
         {
-            Text = markdown, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, MaxHeight = 340,
+            AcceptsReturn = true, Text = markdown, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, MaxHeight = 340,
             Header = "请核对后手动提交。不会自动上传，也不包含原始日志。"
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(preview, "DiagnosticPreview");

@@ -73,6 +73,7 @@ internal sealed class DiagnosticReport
 
     internal static string Describe(Exception error)
     {
+        if (error is RuntimeOperationException operation) return $"{operation.Stage} · 退出码 {operation.ExitCode}";
         string reason = error switch
         {
             UnauthorizedAccessException => "权限不足",

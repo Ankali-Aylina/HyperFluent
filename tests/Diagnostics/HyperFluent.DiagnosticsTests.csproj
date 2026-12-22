@@ -9,5 +9,6 @@
     <EmbeddedResource Include="../../compatibility/runtimes.json" LogicalName="HyperFluent.runtimes.json" />
     <Compile Include="../../desktop/RuntimeProfile.cs" Link="RuntimeProfile.cs" />
     <Compile Include="../../desktop/DiagnosticReport.cs" Link="DiagnosticReport.cs" />
+    <Compile Include="../../desktop/RuntimeOperationException.cs" Link="RuntimeOperationException.cs" />
   </ItemGroup>
 </Project>

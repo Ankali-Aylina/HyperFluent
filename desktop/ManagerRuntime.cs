@@ -114,12 +114,11 @@ internal sealed class ManagerRuntime
         exit.Cancel();
         string? detail = await steps;
         if (installer.ExitCode == 3010) return true;
-        if (installer.ExitCode != 0 && detail != null)
-            throw new InvalidOperationException(detail);
-        if (installer.ExitCode != 0 && error != null)
-            throw new InvalidOperationException((await error).Trim());
         if (installer.ExitCode != 0)
-            throw new InvalidOperationException($"运行时操作未完成，退出码 {installer.ExitCode}。");
+        {
+            if (detail == null && error != null) detail = (await error).Trim();
+            throw new RuntimeOperationException(arguments, installer.ExitCode, detail);
+        }
         return false;
     }
 
