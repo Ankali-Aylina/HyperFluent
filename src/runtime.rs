@@ -55,6 +55,21 @@ pub fn verify(profile: Profile, root: &Path) -> Result<()> {
     Ok(())
 }
 
+pub(crate) fn verify_device_service(
+    profile: Profile,
+    executable: &Path,
+) -> Result<[std::fs::File; 2]> {
+    let (service, _) = trust::open_verified(executable)?;
+    ensure!(
+        file_version(executable)? == profile.service,
+        "小米设备服务版本不匹配，管家 {} 需要 {}",
+        profile.version,
+        profile.service
+    );
+    let (entry, _) = trust::open_verified(&executable.with_file_name("MiDeviceServiceEntry.dll"))?;
+    Ok([service, entry])
+}
+
 pub fn clients(profile: Profile, action: &str) -> Result<String> {
     ensure!(
         matches!(action, "status" | "register" | "remove"),

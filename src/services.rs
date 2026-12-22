@@ -130,7 +130,7 @@ impl Handle {
         }
     }
 
-    fn apply(&self, name: &str, path: &Path, action: &str) -> Result<()> {
+    fn apply(&self, profile: Profile, name: &str, path: &Path, action: &str) -> Result<()> {
         let access = match action {
             "start" if protected(name) => SERVICE_START,
             "remove" if protected(name) => 0x10000,
@@ -142,11 +142,13 @@ impl Handle {
         };
         let mut service = self.open(name, access)?;
         let installing = service.is_none() && action == "start";
-        let _verified = if matches!(action, "start" | "automatic") {
-            Some(trust::open_verified(path)?)
-        } else {
-            None
-        };
+        let _device;
+        let _verified;
+        if action == "start" && name == "MiDeviceService" {
+            _device = runtime::verify_device_service(profile, path)?;
+        } else if matches!(action, "start" | "automatic") {
+            _verified = trust::open_verified(path)?;
+        }
         if installing {
             let status = Command::new(path)
                 .current_dir(path.parent().unwrap())
@@ -275,7 +277,7 @@ pub fn remove_owned(profile: Profile, root: &Path) -> Result<bool> {
         if service.owned_start_type(&path)?.is_none() {
             continue;
         }
-        if let Err(error) = manager.apply(name, &path, "remove") {
+        if let Err(error) = manager.apply(profile, name, &path, "remove") {
             if error.downcast_ref::<Error>().and_then(Error::raw_os_error)
                 != Some(ERROR_SERVICE_MARKED_FOR_DELETE as i32)
             {
@@ -397,7 +399,7 @@ pub fn run(profile: Profile, action: &str, targets: &[String]) -> Result<()> {
                 crate::progress::next(&format!("注册并启动服务 · {name}"));
             }
             manager
-                .apply(name, &path, action)
+                .apply(profile, name, &path, action)
                 .with_context(|| format!("{name} {action}"))?;
         }
     }

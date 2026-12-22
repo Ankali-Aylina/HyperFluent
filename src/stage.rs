@@ -253,10 +253,7 @@ pub fn deploy_services(
             for name in ["MiDeviceService", "vc2015_x64"] {
                 unpack(&mut setup, &package, name, &directory, &[])?;
             }
-            for member in ["MiDeviceService.exe", "MiDeviceServiceEntry.dll"] {
-                crate::trust::open_verified(&directory.join(member))
-                    .with_context(|| format!("设备组件验证失败 {member}"))?;
-            }
+            crate::runtime::verify_device_service(profile, &directory.join("MiDeviceService.exe"))?;
         }
         if existing {
             merge_services(&files, &target)
