@@ -9,40 +9,54 @@
             <KeyboardAccelerator Key="V" Modifiers="Control" Invoked="PasteShortcut"/>
         </Grid.KeyboardAccelerators>
         <Grid.Resources>
-            <Style x:Key="Panel" TargetType="Grid">
-                <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
-                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
-                <Setter Property="BorderThickness" Value="1"/>
-                <Setter Property="CornerRadius" Value="8"/>
-                <Setter Property="Padding" Value="20,16"/>
-                <Setter Property="ColumnSpacing" Value="16"/>
-            </Style>
-            <Style x:Key="QuickTile" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
-                <Setter Property="CornerRadius" Value="10"/>
-                <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
-                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
-                <Setter Property="MinHeight" Value="68"/>
-            </Style>
-            <Style x:Key="QuickTileActive" TargetType="Button" BasedOn="{StaticResource QuickTile}">
-                <Setter Property="BorderBrush" Value="{ThemeResource AccentFillColorDefaultBrush}"/>
-                <Setter Property="Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
-            </Style>
-            <Style x:Key="QuickIndicator" TargetType="Border">
-                <Setter Property="HorizontalAlignment" Value="Right"/>
-                <Setter Property="VerticalAlignment" Value="Top"/>
-                <Setter Property="Margin" Value="0,0,5,0"/>
-                <Setter Property="Width" Value="6"/>
-                <Setter Property="Height" Value="6"/>
-                <Setter Property="CornerRadius" Value="3"/>
-                <Setter Property="Background" Value="{ThemeResource AccentFillColorDefaultBrush}"/>
-            </Style>
-            <Style x:Key="Detail" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
-                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
-                <Setter Property="TextWrapping" Value="Wrap"/>
-            </Style>
-            <Style x:Key="Section" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
-                <Setter Property="Margin" Value="0,14,0,3"/>
-            </Style>
+            <ResourceDictionary>
+                <ResourceDictionary.ThemeDictionaries>
+                    <ResourceDictionary x:Key="Light">
+                        <SolidColorBrush x:Key="QuickTileActiveFill" Color="{ThemeResource SystemAccentColor}" Opacity="0.16"/>
+                    </ResourceDictionary>
+                    <ResourceDictionary x:Key="Default">
+                        <SolidColorBrush x:Key="QuickTileActiveFill" Color="{ThemeResource CardBackgroundFillColorDefault}"/>
+                    </ResourceDictionary>
+                    <ResourceDictionary x:Key="HighContrast">
+                        <SolidColorBrush x:Key="QuickTileActiveFill" Color="{ThemeResource SystemColorWindowColor}"/>
+                    </ResourceDictionary>
+                </ResourceDictionary.ThemeDictionaries>
+                <Style x:Key="Panel" TargetType="Grid">
+                    <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
+                    <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
+                    <Setter Property="BorderThickness" Value="1"/>
+                    <Setter Property="CornerRadius" Value="8"/>
+                    <Setter Property="Padding" Value="20,16"/>
+                    <Setter Property="ColumnSpacing" Value="16"/>
+                </Style>
+                <Style x:Key="QuickTile" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                    <Setter Property="CornerRadius" Value="10"/>
+                    <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
+                    <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
+                    <Setter Property="MinHeight" Value="68"/>
+                </Style>
+                <Style x:Key="QuickTileActive" TargetType="Button" BasedOn="{StaticResource QuickTile}">
+                    <Setter Property="Background" Value="{ThemeResource QuickTileActiveFill}"/>
+                    <Setter Property="BorderBrush" Value="{ThemeResource AccentFillColorDefaultBrush}"/>
+                    <Setter Property="Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                </Style>
+                <Style x:Key="QuickIndicator" TargetType="Border">
+                    <Setter Property="HorizontalAlignment" Value="Right"/>
+                    <Setter Property="VerticalAlignment" Value="Top"/>
+                    <Setter Property="Margin" Value="0,0,5,0"/>
+                    <Setter Property="Width" Value="6"/>
+                    <Setter Property="Height" Value="6"/>
+                    <Setter Property="CornerRadius" Value="3"/>
+                    <Setter Property="Background" Value="{ThemeResource AccentFillColorDefaultBrush}"/>
+                </Style>
+                <Style x:Key="Detail" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+                    <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    <Setter Property="TextWrapping" Value="Wrap"/>
+                </Style>
+                <Style x:Key="Section" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+                    <Setter Property="Margin" Value="0,14,0,3"/>
+                </Style>
+            </ResourceDictionary>
         </Grid.Resources>
         <Grid x:Name="DragBar" Background="Transparent">
             <StackPanel Orientation="Horizontal" Spacing="12" Margin="16,0">

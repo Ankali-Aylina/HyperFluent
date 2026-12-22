@@ -138,6 +138,10 @@ public sealed partial class MainWindow
             ((OverlappedPresenter)window.AppWindow.Presenter).IsMaximizable = false;
         }
         var current = quickWindow;
+        var presenter = (OverlappedPresenter)current.AppWindow.Presenter;
+        bool panel = selection == null && page == "home";
+        presenter.IsResizable = !panel;
+        presenter.SetBorderAndTitleBar(true, !panel);
         quickAnchor = anchor;
         var point = anchor ?? System.Windows.Forms.Cursor.Position;
         var display = DisplayArea.GetFromPoint(new PointInt32(point.X, point.Y), DisplayAreaFallback.Nearest);
@@ -147,7 +151,7 @@ public sealed partial class MainWindow
         int margin = selection == null ? Pixels(20) : 16;
         var bounds = TrayPanelPlacement.Bounds(display.OuterBounds, display.WorkArea, anchor,
             Pixels(selection == null ? 328 : 450), Pixels(selection == null ? 568 : 460), margin);
-        ((OverlappedPresenter)current.AppWindow.Presenter).PreferredMinimumWidth = bounds.Width;
+        presenter.PreferredMinimumWidth = bounds.Width;
         current.AppWindow.MoveAndResize(bounds);
         current.Title = selection == null ? "HyperFluent · 控制中心" : "小米互传 · 选择接收设备";
         current.AppWindow.TitleBar.PreferredTheme = AppWindow.TitleBar.PreferredTheme;
@@ -265,12 +269,14 @@ public sealed partial class MainWindow
         var avatar = page == "home" ? new ContentControl { Content = AccountAvatar(22) } : null;
         var left = avatar != null ? QuickLink("账号设置", avatar, () => { Reopen([]); ViewAccount(this, new RoutedEventArgs()); })
             : QuickLink(title, "\uE72B", () => OpenQuickPage(page == "device" ? deviceParent : "home"));
+        left.HorizontalAlignment = HorizontalAlignment.Left;
         header.Children.Add(left);
-        var right = page == "home" ? QuickLink("打开主窗口", "\uE8A7", () => Reopen([]))
-            : QuickLink("刷新", "\uE72C", () => OpenQuickPage(page, device, deviceParent));
-        if (page == "home") AutomationProperties.SetName(right, "打开 HyperFluent");
-        Grid.SetColumn(right, 1);
-        header.Children.Add(right);
+        if (page != "home")
+        {
+            var refresh = QuickLink("刷新", "\uE72C", () => OpenQuickPage(page, device, deviceParent));
+            Grid.SetColumn(refresh, 1);
+            header.Children.Add(refresh);
+        }
         quickBody.Children.Add(header);
         quickBody.Children.Add(quickNotice);
         if (page is "home" or "devices")
@@ -291,7 +297,7 @@ public sealed partial class MainWindow
             if (page == "home")
             {
                 quickBody.Children.Add(quickDevices);
-                quickBody.Children.Add(QuickTools());
+                quickBody.Children.Add(QuickTools(header));
             }
             await LoadHardware();
             if (page == "hardware" || quickWindow != window) return;

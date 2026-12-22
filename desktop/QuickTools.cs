@@ -173,7 +173,7 @@ public sealed partial class MainWindow
             .First(item => (string)item.Tag == key), PageSection.Settings);
     }
 
-    private StackPanel QuickTools()
+    private StackPanel QuickTools(Grid header)
     {
         const int minimum = 8;
         var saved = Registry.GetValue(Preferences, "QuickTools", null) as string[];
@@ -181,14 +181,20 @@ public sealed partial class MainWindow
         var selected = saved != null && saved.Length >= minimum && saved.All(catalog.ContainsKey) &&
             saved.Distinct().Count() == saved.Length
             ? saved.Select(key => catalog[key]).ToList() : quickCatalog.Take(minimum).ToList();
-        var panel = new StackPanel { Spacing = 6 };
-        var header = new Grid();
-        var edit = QuickLink("编辑", "\uE70F", BeginEdit);
-        edit.HorizontalAlignment = HorizontalAlignment.Right;
-        header.Children.Add(new TextBlock { Text = "快捷功能", VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(6, 0, 0, 0), Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] });
+        var panel = new StackPanel { Spacing = 8 };
+        var edit = new Button
+        {
+            Content = new FontIcon { Glyph = "\uE70F", FontSize = 16 },
+            Style = (Style)Application.Current.Resources["SubtleButtonStyle"],
+            Width = 32, Height = 32, Padding = new Thickness(0)
+        };
+        AutomationProperties.SetName(edit, "编辑");
+        ToolTipService.SetToolTip(edit, "编辑快捷功能");
+        edit.Click += (_, _) => BeginEdit();
+        Grid.SetColumn(edit, 1);
         header.Children.Add(edit);
-        panel.Children.Add(header);
+        panel.Children.Add(new TextBlock { Text = "快捷功能", Margin = new Thickness(6, 6, 0, 2),
+            Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] });
         panel.Children.Add(Tiles(selected, false));
         RefreshQuickTiles();
         return panel;
@@ -198,7 +204,7 @@ public sealed partial class MainWindow
             quickTiles.Clear();
             quickHardware.Visibility = quickDevices.Visibility = Visibility.Collapsed;
             panel.Children.Clear();
-            var actions = new Grid();
+            header.Children.Clear();
             var cancel = QuickLink("取消", "\uE711", () => OpenQuickPage("home"));
             cancel.HorizontalAlignment = HorizontalAlignment.Left;
             var save = QuickLink("完成", "\uE73E", async () =>
@@ -210,10 +216,9 @@ public sealed partial class MainWindow
                 });
                 if (!quickNotice.IsOpen) OpenQuickPage("home");
             });
-            save.HorizontalAlignment = HorizontalAlignment.Right;
-            actions.Children.Add(cancel);
-            actions.Children.Add(save);
-            panel.Children.Add(actions);
+            Grid.SetColumn(save, 1);
+            header.Children.Add(cancel);
+            header.Children.Add(save);
             panel.Children.Add(new TextBlock { Text = "拖动排序，点击调整位置或移除。至少保留 8 项。",
                 Style = (Style)Root.Resources["Detail"] });
             panel.Children.Add(Tiles(selected, true));
