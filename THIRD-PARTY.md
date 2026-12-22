@@ -14,5 +14,5 @@ HyperFluent 桌面应用、CLI 和核心自有代码采用 GNU GPL v3 或更新�
 - 互联登录自检参考 Higanoneko 的 MIPCPlus 3.0.5 对小米服务日志事件的识别方式。HyperFluent 在桌面端读取本机事件，由 Rust 核心执行用户确认的服务操作，不安装 MIPCPlus 后台任务。
 - Apache Thrift 0.24.0，Copyright 2026 The Apache Software Foundation。采用 Apache License 2.0。完整条款见 `licenses/serde-1.0.229-LICENSE-APACHE.txt`。
 - WinUI、Windows App SDK、WebView2、.NET、Windows Desktop Runtime 及其配套库来自 Microsoft 的 NuGet 包。发布目录中的 `.deps.json` 列出具体版本。
-- Rust 依赖由 `Cargo.lock` 固定。发布脚本按包收集许可，包括 Unicode 数据的声明。
+- Rust 依赖由 `Cargo.lock` 固定。发布脚本按 Windows x64 目标收集许可，包括 Unicode 数据的声明。内置 7z 解包使用 `sevenz-rust2` 0.20.2、`lzma-rust2` 0.16.5（Apache-2.0）及 `crc32fast` 1.5.6、`cfg-if` 1.0.5（MIT 或 Apache-2.0）。
 - 小米电脑管家、互联组件、系统服务和驱动属于原厂软件。锁定键提示在运行时读取本机小米组件的 CapsLock、CapsUnlock、NumLock 和 NumUnlock 图像。本项目不随包提供这些文件。相关名称和商标归各自权利人所有。

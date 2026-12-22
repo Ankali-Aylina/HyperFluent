@@ -35,9 +35,9 @@ try {
     Copy-Item -LiteralPath midrop/target/source/exports.def,midrop/target/source/AppxManifest.xml -Destination $sources
     Copy-Item -LiteralPath midrop/build.rs,midrop/Cargo.toml,midrop/Cargo.lock,midrop/Prepare.ps1,midrop/dispatch.rs,midrop/target/source/LICENSE,midrop/README.md,rust-toolchain.toml -Destination "$output\MiDropExt-source"
     $licenses = New-Item -Path (Join-Path $output 'licenses') -ItemType Directory
-    $metadata = cargo metadata --offline --locked --format-version 1 | ConvertFrom-Json
+    $metadata = cargo metadata --offline --locked --filter-platform x86_64-pc-windows-msvc --format-version 1 | ConvertFrom-Json
     if ($LASTEXITCODE -ne 0) { throw '无法读取 Rust 依赖许可' }
-    $shellMetadata = cargo metadata --manifest-path midrop/Cargo.toml --locked --format-version 1 | ConvertFrom-Json
+    $shellMetadata = cargo metadata --manifest-path midrop/Cargo.toml --locked --filter-platform x86_64-pc-windows-msvc --format-version 1 | ConvertFrom-Json
     if ($LASTEXITCODE -ne 0) { throw '无法读取 MiDropExt 依赖许可' }
     foreach ($package in ($metadata.packages + $shellMetadata.packages) | Where-Object source | Sort-Object id -Unique) {
         $directory = Split-Path $package.manifest_path

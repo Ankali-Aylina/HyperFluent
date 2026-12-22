@@ -3,13 +3,24 @@ use crate::{
     installer::{Archive, Installer},
 };
 use anyhow::{Context, Result, ensure};
+use sevenz_rust2::{ArchiveEntry, BlockDecoder, Password};
 use std::fs::{self, File};
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{self, BufReader, Read, Seek, SeekFrom};
 use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
 use windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW;
+
+pub(crate) fn finish_staging<T>(directory: &Path, result: Result<T>) -> Result<T> {
+    if let Err(cleanup) = fs::remove_dir_all(directory) {
+        let message = format!("无法清理临时目录 {}：{cleanup}", directory.display());
+        return match result {
+            Ok(_) => Err(anyhow::anyhow!(message)),
+            Err(error) => Err(error.context(message)),
+        };
+    }
+    result
+}
 
 pub fn system_directory() -> Result<PathBuf> {
     let mut directory = [0u16; 260];
@@ -23,31 +34,137 @@ pub fn system_directory() -> Result<PathBuf> {
     )?))
 }
 
+struct Payload<'a> {
+    file: &'a mut File,
+    archive: &'a Archive,
+    position: u64,
+}
+
+impl Read for Payload<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let count = self
+            .file
+            .take(self.archive.size - self.position)
+            .read(buf)?;
+        self.position += count as u64;
+        Ok(count)
+    }
+}
+
+impl Seek for Payload<'_> {
+    fn seek(&mut self, from: SeekFrom) -> io::Result<u64> {
+        let position = match from {
+            SeekFrom::Start(offset) => Some(offset),
+            SeekFrom::Current(delta) => self.position.checked_add_signed(delta),
+            SeekFrom::End(delta) => self.archive.size.checked_add_signed(delta),
+        }
+        .filter(|pos| *pos <= self.archive.size)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "超出归档范围"))?;
+        self.file
+            .seek(SeekFrom::Start(self.archive.offset + position))?;
+        self.position = position;
+        Ok(position)
+    }
+}
+
+fn extract_entry(entry: &ArchiveEntry, source: &mut dyn Read, root: &Path) -> io::Result<()> {
+    let name = Path::new(entry.name());
+    if entry.is_anti_item
+        || entry.windows_attributes & FILE_ATTRIBUTE_REPARSE_POINT != 0
+        || entry.name().is_empty()
+        || entry.name().contains([':', '\0'])
+        || !name
+            .components()
+            .all(|part| matches!(part, std::path::Component::Normal(_)))
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("无效归档项 {}", entry.name()),
+        ));
+    }
+    let path = root.join(name);
+    if entry.is_directory {
+        return fs::create_dir_all(path);
+    }
+    fs::create_dir_all(path.parent().unwrap())?;
+    let mut file = File::create_new(path)?;
+    if io::copy(source, &mut file)? != entry.size {
+        return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "归档内容截断"));
+    }
+    Ok(())
+}
+
 pub(crate) fn unpack(
     input: &mut File,
-    archive: &Archive,
-    packed: &Path,
+    installer: &Installer,
+    name: &str,
     destination: &Path,
     members: &[String],
 ) -> Result<()> {
-    let tar = system_directory()?.join("tar.exe");
-    fs::create_dir_all(destination)?;
+    let archive = installer
+        .archives
+        .get(name)
+        .with_context(|| format!("原包缺少 {name} 归档"))?;
     input.seek(SeekFrom::Start(archive.offset))?;
-    let copied = std::io::copy(
-        &mut input.take(archive.size),
-        &mut File::create_new(packed)?,
-    )?;
-    ensure!(copied == archive.size, "归档截断");
-    let status = Command::new(tar)
-        .arg("-xf")
-        .arg(packed)
-        .arg("-C")
-        .arg(destination)
-        .args(members)
-        .status()
-        .context("无法启动 Windows tar.exe")?;
-    fs::remove_file(packed)?;
-    ensure!(status.success(), "{} 解包失败 {status}", packed.display());
+    let mut source = BufReader::new(Payload {
+        file: input,
+        archive,
+        position: 0,
+    });
+    let password = Password::empty();
+    let contents = sevenz_rust2::Archive::read(&mut source, &password)
+        .with_context(|| format!("无法读取 {name}.7z"))?;
+    let selected = |entry: &ArchiveEntry| {
+        members.is_empty()
+            || members
+                .iter()
+                .any(|item| Path::new(item) == Path::new(entry.name()))
+    };
+    for entry in contents
+        .files
+        .iter()
+        .filter(|item| !item.has_stream && selected(item))
+    {
+        extract_entry(entry, &mut io::empty(), destination)
+            .with_context(|| format!("无法提取 {name}.7z 中的 {}", entry.name()))?;
+    }
+    for index in 0..contents.blocks.len() {
+        let block = BlockDecoder::new(1, index, &contents, &password, &mut source);
+        let Some(last) = block.entries().iter().rposition(selected) else {
+            continue;
+        };
+        let mut remaining = last + 1;
+        block
+            .for_each_entries(&mut |entry, reader| {
+                if selected(entry) {
+                    extract_entry(entry, reader, destination).map_err(|err| {
+                        sevenz_rust2::Error::Io(err, entry.name().to_owned().into())
+                    })?;
+                } else {
+                    io::copy(reader, &mut io::sink())?;
+                }
+                remaining -= 1;
+                Ok(remaining > 0)
+            })
+            .with_context(|| format!("解压 {name}.7z 失败"))?;
+    }
+    let required = if members.is_empty() {
+        &installer
+            .manifest
+            .packages
+            .iter()
+            .find(|item| item.name == name)
+            .context("原包缺少必要组件")?
+            .files
+    } else {
+        members
+    };
+    for member in required {
+        ensure!(
+            destination.join(member).is_file(),
+            "{name}.7z 缺少 {member}"
+        );
+    }
     Ok(())
 }
 
@@ -69,11 +186,8 @@ pub fn deploy_account(
     let result = (|| -> Result<()> {
         unpack(
             input,
-            installer
-                .archives
-                .get("dependences")
-                .context("原包缺少 dependences 归档")?,
-            &staging.join("dep.7z"),
+            installer,
+            "dependences",
             &staging,
             &["MiService2_Setup.exe".to_owned()],
         )?;
@@ -85,14 +199,7 @@ pub fn deploy_account(
                 "main" => "解压小米账号服务 MiService",
                 _ => "解压账号服务的 VC++ 运行库",
             });
-            let archive = package.archives.get(name).context("账号服务缺少必要归档")?;
-            unpack(
-                &mut setup,
-                archive,
-                &staging.join("service.7z"),
-                &files,
-                &[],
-            )?;
+            unpack(&mut setup, &package, name, &files, &[])?;
         }
         for member in [
             "MiService.exe",
@@ -106,8 +213,7 @@ pub fn deploy_account(
         fs::rename(files, target)?;
         Ok(())
     })();
-    fs::remove_dir_all(&staging)?;
-    result
+    finish_staging(&staging, result)
 }
 
 pub fn deploy(
@@ -131,37 +237,17 @@ pub fn deploy(
                 "main" => "解压小米管家和互联宿主",
                 _ => "解压小米互传右键扩展",
             });
-            let packed = pending.join(format!("{name}.7z"));
-            unpack(
-                input,
-                &installer.archives[name],
-                &packed,
-                &pending.join(directory),
-                &[],
-            )?;
-            let package = installer
-                .manifest
-                .packages
-                .iter()
-                .find(|item| item.name == name)
-                .context("原包缺少必要组件")?;
-            for member in &package.files {
-                ensure!(
-                    pending.join(directory).join(member).is_file(),
-                    "解包缺少 {member}"
-                );
-            }
+            unpack(input, installer, name, &pending.join(directory), &[])?;
         }
         crate::progress::detail("验证解压后的核心组件签名和版本");
         crate::runtime::verify(profile, &pending)?;
         fs::rename(&pending, root).context("无法启用新运行时")?;
         Ok(())
     })();
-    if result.is_err() {
-        fs::remove_dir_all(&pending)
-            .with_context(|| format!("无法清理未完成的部署 {}", pending.display()))?;
+    match result {
+        Ok(()) => Ok(()),
+        Err(error) => finish_staging(&pending, Err(error)),
     }
-    result
 }
 
 fn compare_directory(
@@ -360,8 +446,7 @@ pub fn uninstall(
             folders.insert(0, icons);
         }
     }
-    fs::remove_dir_all(&staging)?;
-    result?;
+    finish_staging(&staging, result)?;
     let retained = parent.join(format!("{}-保留-{}", profile.version, std::process::id()));
     if apply {
         ensure!(!retained.try_exists()?, "保留目录已存在");
@@ -433,7 +518,7 @@ pub fn extract(
         selected.push(component);
     }
     fs::create_dir(output).with_context(|| format!("需要全新的输出目录 {}", output.display()))?;
-    for (name, archive) in &installer.archives {
+    for name in installer.archives.keys() {
         let group: Vec<_> = selected
             .iter()
             .filter(|item| item.archive == name)
@@ -442,12 +527,11 @@ pub fn extract(
             continue;
         }
         let destination = output.join(group[0].directory);
-        let packed = output.join(format!("{name}.7z"));
         let members: Vec<_> = group
             .iter()
             .map(|item| item.member.replace('\\', "/"))
             .collect();
-        unpack(input, archive, &packed, &destination, &members)?;
+        unpack(input, installer, name, &destination, &members)?;
         for item in group {
             let path = output.join(&item.path);
             crate::trust::open_verified(&path)

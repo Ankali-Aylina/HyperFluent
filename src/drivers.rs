@@ -47,7 +47,6 @@ pub fn install_from(
         package.manifest.product_version == profile.version,
         "请使用与托管运行时匹配的原始安装包"
     );
-    let archive = package.archives.get("main").context("原包缺少 main 归档")?;
     let staging = root.join(format!(".pad-drivers-{}", std::process::id()));
     fs::create_dir(&staging).context("需要管理员权限或临时目录已存在")?;
     let result = (|| {
@@ -81,7 +80,7 @@ pub fn install_from(
             .iter()
             .map(|name| format!("MiSmartShare/{name}"))
             .collect();
-        stage::unpack(file, archive, &staging.join("main.7z"), &staging, &members)?;
+        stage::unpack(file, package, "main", &staging, &members)?;
         let _verified: Vec<_> = members
             .iter()
             .filter(|name| {
@@ -96,8 +95,7 @@ pub fn install_from(
             Some(&staging.join("MiSmartShare")),
         )
     })();
-    fs::remove_dir_all(staging)?;
-    result
+    stage::finish_staging(&staging, result)
 }
 
 pub fn run(profile: Profile, group: &str, action: &str, source: Option<&Path>) -> Result<String> {
