@@ -9,6 +9,15 @@ internal sealed class XiaomiModes(ManagerRuntime manager, string? model) : IHard
 {
     private enum ModeGroup { P58, Modern, M59A2, M54, M59As, Traditional }
 
+    // GamingBox-managed models (A7/A7S/A7R and older gaming laptops) also use
+    // TMxxxx board codes, but their EC mode table belongs to Xiaomi GamingBox,
+    // not the Xiaomi PC Manager business host. Claiming them here would show a
+    // second, incorrect performance control (including an unsupported turbo).
+    private static readonly HashSet<string> GamingBoxModels = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "TM1705", "TM1801", "TM1802", "TM1806", "TM1945", "TM2017", "TM2037", "TM2101"
+    };
+
     internal XiaomiModes(ManagerRuntime manager) : this(manager, DetectModel()) { }
     internal bool Identified => model != null;
 
@@ -31,7 +40,7 @@ internal sealed class XiaomiModes(ManagerRuntime manager, string? model) : IHard
 
     internal static string? ModelFrom(IEnumerable<string> fields) =>
         fields.Select(value => Regex.Match(value.ToUpperInvariant(), @"(?<![A-Z0-9])TM\d{4}(?![A-Z0-9])").Value)
-            .FirstOrDefault(code => code.Length != 0);
+            .FirstOrDefault(code => code.Length != 0 && !GamingBoxModels.Contains(code));
 
     internal static async Task<int> ReadModeAsync(ManagerRuntime manager)
     {

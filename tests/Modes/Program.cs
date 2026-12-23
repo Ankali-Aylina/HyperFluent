@@ -20,6 +20,13 @@ internal static class Program
                 XiaomiModes.ModelFrom(["STM2420", "TM24200", "TM24", "TM2421B"]) != null)
                 throw new InvalidOperationException("Unexpected model detection");
         });
+        Run("GamingBox gaming models are not claimed by XiaomiModes", () =>
+        {
+            foreach (string code in new[] { "TM1705", "TM1801", "TM1802", "TM1806", "TM1945", "TM2017", "TM2037", "TM2101" })
+                Require(XiaomiModes.ModelFrom([code, code + "-35172"]) == null, $"{code} must be left to the GamingBox adapter");
+            Require(XiaomiModes.ModelFrom(["A7R", "TM2101-35172", "TM2101"]) == null, "A7R BIOS fields must not resolve to a manager model");
+            Require(XiaomiModes.ModelFrom(["TM2101", "TM2420"]) == "TM2420", "a supported code in a later field should still be found");
+        });
         Run("P58 tier keeps its choices on battery", () =>
         {
             RequireGroup("TM2429", false, "P58");
