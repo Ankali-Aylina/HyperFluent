@@ -63,7 +63,83 @@ internal static class Program
             RequireChoices("traditional battery", Choices(Group("TM9999", false), false, false), [0, 1, 2, 3]);
             RequireLabels("modern adapter rated labels", Labels(Group("TM2409", false), true, true), ["静谧", "智能", "狂暴"]);
         });
+        Run("Fn+K event patterns are classified", () =>
+        {
+            Require(XiaomiFnKInput.Classify([0x01, 0x28, 0x01]) == XiaomiFnKEventKind.Pressed, "Fn+K pattern was not recognized");
+            Require(XiaomiFnKInput.Classify([0x01, 0x28, 0x01, 0]) == XiaomiFnKEventKind.Pressed, "Fn+K with tail was ignored");
+            Require(XiaomiFnKInput.Classify([0x01, 0x28, 0]) == XiaomiFnKEventKind.None, "release counted as a second press");
+            Require(XiaomiFnKInput.Classify([0x01, 0x16, 0x00]) == XiaomiFnKEventKind.ModeChanged, "mode event was not recognized");
+            Require(XiaomiFnKInput.Classify([0x01, 0x28]) == XiaomiFnKEventKind.None, "short event was accepted");
+            Require(XiaomiFnKInput.Classify([0x01, 0x16]) == XiaomiFnKEventKind.None, "short mode event was accepted");
+            Require(XiaomiFnKInput.Classify([0x02, 0x28, 0x01]) == XiaomiFnKEventKind.None, "unrelated event was accepted");
+        });
+        Run("Fn+K cycles only through the current choices", () =>
+        {
+            var choices = new[] { new HardwareOption(11, "省电"), new HardwareOption(10, "智能"), new HardwareOption(2, "极速") };
+            Require(XiaomiModes.NextMode(choices, 11) == 10, "first mode did not advance");
+            Require(XiaomiModes.NextMode(choices, 2) == 11, "last mode did not wrap");
+            Require(XiaomiModes.NextMode([choices[0]], 11) == null, "singleton mode was written again");
+            Exception? error = null;
+            try { _ = XiaomiModes.NextMode(choices, 0); }
+            catch (Exception captured) { error = captured; }
+            Require(error is InvalidDataException, $"unknown mode raised {error?.GetType().Name ?? "no exception"}");
+        });
 
+        await RunAsync("Fn+K on TM2420 wraps to battery saver and reads the actual mode", async () =>
+        {
+            var manager = FnKManager(2, 11, battery: true);
+            var input = new XiaomiFnKInput();
+            var modes = new XiaomiModes(manager, "TM2420");
+            Require(await input.PressAsync(100, modes, () => true) == 11, "battery wrap failed");
+            Require(manager.RequestedMode == 11 && manager.Calls.Last() == "get_workLoad_mode", "missing write or readback");
+            int calls = manager.Calls.Count;
+            Require(await input.PressAsync(449, modes, () => true) == null && manager.Calls.Count == calls, "bounce accepted");
+            manager.Reply("get_workLoad_mode", """{"mode":11}""", """{"mode":1}""");
+            Require(await input.PressAsync(450, modes, () => true) == 1, "new press did not advance");
+        });
+        await RunAsync("Fn+K yields to the official client before or during a request", async () =>
+        {
+            var manager = FnKManager(0, 1);
+            var modes = new XiaomiModes(manager, "TM2420");
+            var input = new XiaomiFnKInput();
+            bool owner = false;
+            Require(await input.PressAsync(0, modes, () => owner) == null && manager.Calls.Count == 0, "official client not respected");
+            owner = true;
+            TaskCompletionSource ready = new();
+            manager.WaitForHost = ready.Task;
+            var pending = input.PressAsync(50, modes, () => owner);
+            Require(!pending.IsCompleted && manager.Calls.Count == 1, "first press not waiting");
+            Require(await input.PressAsync(600, modes, () => owner) == null && manager.Calls.Count == 1, "concurrent write");
+            owner = false;
+            ready.SetResult();
+            Require(await pending == null && manager.RequestedMode == null, "write after handoff");
+        });
+        await RunAsync("Fn+K enforces turbo power checks before writing", async () =>
+        {
+            var manager = FnKManager(2, 2);
+            manager.Reply("get_workLoad_mode_decepticon_enable", """{"enable":0}""");
+            var modes = new XiaomiModes(manager, "TM9999");
+            var input = new XiaomiFnKInput();
+            var denied = await Capture(() => input.PressAsync(0, modes, () => true));
+            Require(denied is InvalidOperationException && denied.Message.Contains("电源") && manager.RequestedMode == null, "unrated turbo write");
+            manager.Reply("get_workLoad_mode_decepticon_enable", """{"enable":1}""");
+            manager.Reply("get_workLoad_mode", """{"mode":2}""", """{"mode":1}""");
+            Require(await input.PressAsync(400, modes, () => true) == null && manager.RequestedMode == null, "overwrote an external change");
+            manager.Reply("get_workLoad_mode", """{"mode":2}""", """{"mode":2}""", """{"mode":3}""");
+            Require(await input.PressAsync(800, modes, () => true) == 3 && manager.RequestedMode == 3, "rated turbo not applied");
+        });
+        await RunAsync("Fn+K rejects host refusal and mismatched readback", async () =>
+        {
+            var manager = FnKManager(0, 0);
+            var modes = new XiaomiModes(manager, "TM2420");
+            var input = new XiaomiFnKInput();
+            manager.Reply("set_workLoad_mode", """{"result":0}""");
+            var denied = await Capture(() => input.PressAsync(0, modes, () => true));
+            Require(denied is InvalidOperationException && denied.Message.Contains("拒绝"), "host refusal ignored");
+            manager.Reply("set_workLoad_mode", """{"result":1}""");
+            var mismatch = await Capture(() => input.PressAsync(400, modes, () => true));
+            Require(mismatch is InvalidOperationException && mismatch.Message.Contains("读回"), "stale readback reported as success");
+        });
         await RunAsync("accepted mode codes read back", async () =>
         {
             foreach (int mode in new[] { 0, 1, 2, 3, 10, 11 })
@@ -123,6 +199,17 @@ internal static class Program
 
         Console.WriteLine(Failures.Count == 0 ? "ALL PASS" : $"FAILED {Failures.Count}: {string.Join(", ", Failures)}");
         return Failures.Count == 0 ? 0 : 1;
+    }
+
+    private static ManagerRuntime FnKManager(int before, int after, bool battery = false)
+    {
+        ManagerRuntime manager = new() { ManagedRuntime = true };
+        manager.Reply("get_workLoad_mode", $"{{\"mode\":{before}}}", $"{{\"mode\":{after}}}");
+        manager.Reply("get_ac_power_status", battery ? """{"ac_power_status":1}""" : """{"ac_power_status":0}""");
+        manager.Reply("is_support_longbatterylife_and_intelligent", """{"result":0}""");
+        manager.Reply("get_workLoad_mode_decepticon_enable", """{"enable":1}""");
+        manager.Reply("set_workLoad_mode", """{"result":1}""");
+        return manager;
     }
 
     private static ManagerRuntime ModeManager(string literal)

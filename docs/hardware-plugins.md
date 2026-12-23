@@ -80,29 +80,31 @@ return new HardwareState(mode, choices);
 | 其余已识别型号 | 静谧、均衡、极速、狂暴 | 静谧、均衡、极速、狂暴 | 静谧、均衡、极速、狂暴 |
 
 - 显示狂暴不表示可切入。只有选项受额定供电影响的组才在接电读档时查询适配器；任何组切入狂暴前都要通过 `get_workLoad_mode_decepticon_enable` 预检。
-- `get_first_set_powersave` 返回 0 时先确认，取消或倒计时结束不切档。写入前重新读取状态，写入后核对实际档位。`get_workLoad_mode` 只接受 0、1、2、3、10、11，未知编码不用于切档或同步互联节能。
-- 供电来源变化或 Windows 恢复时刷新可见的硬件页和控制中心总览。未接入原厂 `register_workLoad_mode_change` 回调，不能保证其他程序切档后立即刷新。独立部署未接管依赖原版进程的 Fn+K。
+- 在界面手动选择省电时，`get_first_set_powersave` 返回 0 会先要求确认，取消或倒计时结束不切档。Fn+K 直接循环，不弹这个对话框。写入前读取状态，写入后核对实际档位。`get_workLoad_mode` 只接受 0、1、2、3、10、11，未知编码不用于切档或同步互联节能。
+- 独立部署和接管模式在识别到小米 TM 型号、运行时就绪后，监听 `root\wmi` 的 `HID_EVENT20`。按键 `[01 28 01 ...]` 按当前档位列表循环，档位通知 `[01 16 ...]` 只刷新可见界面。供电变化和 Windows 恢复也会请求刷新。共存、仅本地、配置中或 WMI 不可用时不处理热键；原版客户端运行时由原版切档。
 
 **0.6.4 已验证的范围：**
 
 - 两版原包分别与对应的原厂 DLL 对照，每版 60,000 组可见档位和 20,000 组额定电源判断均一致。首次省电确认、切换前供电变化、写后读回及唤醒刷新使用模拟环境验证。
 - 隔离目录中，6.0.2.47 仅装设备服务，6.0.0.39 先装账号服务再补装设备服务。两条路径均拒绝重复部署和错误版本；卸载比对验证了保留用户新增、修改的文件和非托管账号日志。使用真实原包和签名校验，未在 Windows 中注册或移除服务、驱动。
 
-这些结果不代表小米真机验收；[TM2420 的切档记录](https://github.com/xiaobaiwud12/HyperFluent/issues/2)来自贡献者。反馈时请注明原包版本、TM 型号、部署方式、设备服务状态、供电条件和切换前后读数，不要附序列号。
+- [#2 的真机记录](https://github.com/xiaobaiwud12/HyperFluent/issues/2#issuecomment-7937600322)来自贡献者 SinkMtdcr86 的分支：TM2420、Windows 10 22H2、6.0.2.47 独立部署，循环切档、原生 OSD 和界面同步通过。本仓库独立实现的按键分类、防抖、交接、供电预检和读回已有模拟测试，不代表本版或其他机型通过真机验收。
+
+真机反馈请注明原包版本、TM 型号、部署方式和设备服务状态；接电和电池下分别记录按一次前后的实际档位、OSD 和界面读数。再确认原版运行时不会双切、托盘退出原版后能继续切档。不要附序列号。
 
 ## 切换原版后的硬件设置
 
 在 HyperFluent 0.6.4 中，通过「更多原版工具」临时切换，保持 HyperFluent 运行，再从原版托盘退出。[切换流程](../desktop/MainWindow.xaml.cs)只交接互联，[停止操作](../desktop/ManagerRuntime.cs)针对自己启动的 `MiSmartShareHost`，不停止 `MiDeviceService`，也不写回旧硬件设置。关闭原版窗口不等于从托盘退出。这里不讨论重新部署、换版本或卸载。
 
-下表依据小米电脑管家 6.0.2.47 的原厂接口和服务文件静态分析，前提是机型支持且相应组件已安装。**设置能读回、退出原版后功能仍有效、HyperFluent 立即显示新值，是三项不同的验收结果。** 目前没有小米笔记本实机切换验证。
+下表依据小米电脑管家 6.0.2.47 的原厂接口和服务文件静态分析，前提是机型支持且相应组件已安装。**设置能读回、退出原版后功能仍有效、HyperFluent 立即显示新值，是三项不同的验收结果。** 原版与 HyperFluent 来回交接仍待小米笔记本实测。
 
 | 功能 | 原厂依据 | 切回后的预期及限制 |
 | --- | --- | --- |
-| 性能档位 | 两端通过 `XiaomiHost` 读写 `get_workLoad_mode` / `set_workLoad_mode` | 同一供电条件下预计保留。切回不强制刷新硬件页，重新进入页面读回；未接入外部切档回调。 |
+| 性能档位 | 两端通过 `XiaomiHost` 读写 `get_workLoad_mode` / `set_workLoad_mode` | 同一供电条件下预计保留。WMI 档位通知可触发刷新，未接入原厂业务回调 `register_workLoad_mode_change`；未收到通知时可重新进入页面读回。 |
 | 充电保护和阈值 | `MiDeviceServiceEntry.dll` 的 `RestoreChargingProtect` 有读取注册表 `ChargingProtect`、`ChargingThreshold` 的记录 | 原厂服务有恢复机制，预计保留。HyperFluent 未接入 `get_charging_protect`、`get_charging_threshold`；仍需观察实际停充点。 |
 | AI 亮度 | 同一服务有注册表开关、`MiAIBrightnessAutoStart` 和独立的 `MiAIBrightness.exe` | 开关预计保留，持续调节依赖原厂后台。HyperFluent 的 Windows WMI 亮度不是 `is_support_ai_brightness` / `get_aibrightness_state`。 |
 | 触控板 | `svrc_adapter.dll` 包含 `WindowsTouchpadParametersApi` 读写接口；`SvrCModule.dll` 另有手势请求 | 系统接管的参数预计保留，不能据此认定特殊手势仍生效。HyperFluent 未接入 `get_touchpad_pressing_sensitivity`、`get_touchpad_gestures_mode`；妙享桌面跨设备输入不能替代。 |
-| Fn+K | HyperFluent 未接管原版热键处理 | 不是可保存的档位值；原版退出后能否切档、是否弹出提示需分别验证。 |
+| Fn+K | 独立部署和接管模式通过 `HID_EVENT20` 监听按键，复用原厂业务宿主切档 | 快捷键由运行中的客户端处理，不是可保存的档位值。原版管家进程存在时优先交回原版，不另画 OSD。 |
 | 电池健康 | 原版提供 `get_battery_health_status` | 只读，不涉及保留设置。[电脑信息](../desktop/ComputerInfo.cs)中的满充容量和循环次数不是该健康状态。 |
 
 适配时优先复用原厂接口，不另存一套硬件配置。验证时固定机型、版本和供电，记录原值 → 在原版修改 → 托盘退出后先观察实际行为 → 再打开相应页面读回 → 恢复原值。不要用重开原版后的读数证明它退出期间仍在工作。

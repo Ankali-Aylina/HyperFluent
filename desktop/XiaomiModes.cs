@@ -5,9 +5,12 @@ using Microsoft.Win32;
 
 namespace HyperFluent.Desktop;
 
-internal sealed class XiaomiModes(ManagerRuntime manager) : IHardwarePlugin
+internal sealed class XiaomiModes(ManagerRuntime manager, string? model) : IHardwarePlugin
 {
     private enum ModeGroup { P58, Modern, M59A2, M54, M59As, Traditional }
+
+    internal XiaomiModes(ManagerRuntime manager) : this(manager, DetectModel()) { }
+    internal bool Identified => model != null;
 
     public string Name => "性能档位";
     public string Provider => $"小米电脑管家 · {ManagerRuntime.Version}";
@@ -45,7 +48,6 @@ internal sealed class XiaomiModes(ManagerRuntime manager) : IHardwarePlugin
 
     private async Task<HardwareState?> ReadAsync(bool selectingTurbo)
     {
-        var model = DetectModel();
         if (model == null) return null;
         Task<JsonElement> Read(string method) => manager.BusinessAsync(method, new { });
         var mode = await ReadModeAsync(manager);
@@ -90,13 +92,40 @@ internal sealed class XiaomiModes(ManagerRuntime manager) : IHardwarePlugin
     internal async Task<bool> NeedsPowerSaveConfirmationAsync(int value) => value == 11 &&
         !Flag((await manager.BusinessAsync("get_first_set_powersave", new { })).GetProperty("result"));
 
-    public async Task SetAsync(int value)
+    internal static int? NextMode(IReadOnlyList<HardwareOption> choices, int current)
     {
-        var state = await ReadAsync(selectingTurbo: value == 3);
+        if (choices.Count < 2) return null;
+        for (int index = 0; index < choices.Count; index++)
+            if (choices[index].Value == current) return choices[(index + 1) % choices.Count].Value;
+        throw new InvalidDataException("原厂服务返回的性能档位不在当前机型支持列表中。");
+    }
+
+    private async Task ApplyAsync(HardwareState? state, int value)
+    {
         if (state == null || !state.Choices.Any(option => option.Value == value))
             throw new InvalidOperationException("当前机型或供电条件不支持该档位。");
         if (state.Current == value) return;
         var result = await manager.BusinessAsync("set_workLoad_mode", new { mode = value });
         if (!Flag(result.GetProperty("result"))) throw new InvalidOperationException("原厂服务拒绝切换性能档位。");
+    }
+
+    public async Task SetAsync(int value) => await ApplyAsync(await ReadAsync(selectingTurbo: value == 3), value);
+
+    internal async Task<int?> CycleAsync(Func<bool> canSwitch)
+    {
+        var state = await ReadAsync();
+        if (state == null || NextMode(state.Choices, state.Current) is not { } value) return null;
+        if (value == 3)
+        {
+            var verified = await ReadAsync(selectingTurbo: true);
+            if (verified == null || verified.Current != state.Current) return null;
+            state = verified;
+        }
+        if (!canSwitch()) return null;
+        await ApplyAsync(state, value);
+        if (!canSwitch()) return null;
+        int actual = await ReadModeAsync(manager);
+        if (actual != value) throw new InvalidOperationException("读回的性能档位与请求不一致，请检查供电和厂商服务。");
+        return actual;
     }
 }

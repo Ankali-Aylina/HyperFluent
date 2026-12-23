@@ -12,8 +12,74 @@ public sealed partial class MainWindow
     private IHardwarePlugin[] hardware = [];
     private readonly HardwarePluginCatalog pluginCatalog;
     private readonly StackPanel quickHardware = new() { Spacing = 8 };
+    private readonly XiaomiModes xiaomiModes;
+    private readonly XiaomiFnKInput fnKInput = new();
+    private XiaomiFnKWatcher? fnKWatcher;
+    private bool fnKRequested;
+    private bool ListenForFnK => !quitting && !Configuring && !localView && manager.Ready &&
+        !manager.UseOfficialHost && xiaomiModes.Identified;
     private bool HardwareVisible => !Configuring && (AppWindow.IsVisible && HardwareRows.Visibility == Visibility.Visible ||
         quickWindow != null && quickFiles == null && quickPage is "home" or "hardware");
+
+    private void UpdateFnKWatcher()
+    {
+        if (fnKRequested == ListenForFnK) return;
+        fnKRequested = ListenForFnK;
+        if (!fnKRequested)
+        {
+            StopFnKWatcher();
+            return;
+        }
+        var queue = DispatcherQueue;
+        try
+        {
+            fnKWatcher = new XiaomiFnKWatcher();
+            fnKWatcher.Start((source, kind, timestamp) =>
+                queue.TryEnqueue(() => _ = HandleFnKAsync(source, kind, timestamp)));
+        }
+        catch (Exception error) when (IsOperationError(error))
+        {
+            fnKRequested = false;
+            StopFnKWatcher();
+            lastFailure = ("Fn+K 监听", DiagnosticReport.Describe(error));
+        }
+    }
+
+    private void StopFnKWatcher()
+    {
+        var previous = fnKWatcher;
+        fnKWatcher = null;
+        try { previous?.Dispose(); }
+        catch (Exception error) when (IsOperationError(error))
+        {
+            lastFailure = ("停止 Fn+K 监听", DiagnosticReport.Describe(error));
+        }
+    }
+
+    private async Task HandleFnKAsync(XiaomiFnKWatcher source, XiaomiFnKEventKind kind, long timestamp)
+    {
+        bool Current() => source == fnKWatcher && ListenForFnK;
+        bool CanSwitch() => Current() && manager.ProcessStatus("XiaomiPCManager") == "未运行" &&
+            manager.ProcessStatus("XiaomiPCManager2") == "未运行";
+        if (!Current()) return;
+        if (kind == XiaomiFnKEventKind.ModeChanged)
+        {
+            RequestHardwareRefresh();
+            return;
+        }
+        try
+        {
+            if (await fnKInput.PressAsync(timestamp, xiaomiModes, CanSwitch) is not { } actual || !Current()) return;
+            UpdateShareMode(actual);
+            RequestHardwareRefresh();
+        }
+        catch (Exception error) when (IsOperationError(error))
+        {
+            if (!Current()) return;
+            lastFailure = ("Fn+K 性能档位切换", DiagnosticReport.Describe(error));
+            Show($"Fn+K 未能切换性能档位：{error.Message}", InfoBarSeverity.Warning);
+        }
+    }
 
     private async Task<List<(IHardwarePlugin Plugin, HardwareState? State, string? Error)>> ReadHardware(IHardwarePlugin? changed = null)
     {

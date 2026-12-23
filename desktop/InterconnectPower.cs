@@ -59,6 +59,11 @@ public sealed partial class MainWindow
         if (status != Forms.PowerLineStatus.Unknown) SetBatteryPower(status == Forms.PowerLineStatus.Offline);
         if (!resumed && status == lastPower) return;
         lastPower = status;
+        RequestHardwareRefresh();
+    }
+
+    private void RequestHardwareRefresh()
+    {
         if (!HardwareVisible) return;
         refreshHardware = true;
         if (!changes.IsEnabled) changes.Start();

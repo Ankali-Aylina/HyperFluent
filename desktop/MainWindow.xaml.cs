@@ -34,7 +34,8 @@ public sealed partial class MainWindow : Window
     {
         manager = new ManagerRuntime { AllowShare = AllowShare };
         pluginCatalog = new HardwarePluginCatalog();
-        hardware = [new XiaomiModes(manager), new PanelBrightness(), .. pluginCatalog.Load()];
+        xiaomiModes = new XiaomiModes(manager);
+        hardware = [xiaomiModes, new PanelBrightness(), .. pluginCatalog.Load()];
         InitializeComponent();
         Art.SettingsHeader(FeatureManagement, "modules");
         Art.SettingsHeader(MipcPlusSettings, "modules");
@@ -347,6 +348,7 @@ public sealed partial class MainWindow : Window
     private void UpdateDashboard()
     {
         UpdateOsd();
+        UpdateFnKWatcher();
         tray.Visible = !Configuring;
         clipboardTray.Visible = !Configuring && ShowClipboardTray;
         PromoteTrayIcons();

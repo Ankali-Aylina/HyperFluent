@@ -21,9 +21,12 @@ internal sealed class ManagerRuntime
 
     internal List<string> Calls { get; } = [];
 
-    private readonly Dictionary<string, string> replies = new(StringComparer.Ordinal);
+    internal Task? WaitForHost { get; set; }
+    internal int? RequestedMode { get; private set; }
 
-    internal void Reply(string method, string data) => replies[method] = data;
+    private readonly Dictionary<string, Queue<string>> replies = new(StringComparer.Ordinal);
+
+    internal void Reply(string method, params string[] data) => replies[method] = new(data);
 
     internal Task ConnectAsync()
     {
@@ -32,12 +35,15 @@ internal sealed class ManagerRuntime
         return Task.CompletedTask;
     }
 
-    internal Task<JsonElement> BusinessAsync(string method, object parameters)
+    internal async Task<JsonElement> BusinessAsync(string method, object parameters)
     {
         Calls.Add(method);
-        if (!replies.TryGetValue(method, out string? data))
+        if (WaitForHost != null) await WaitForHost;
+        if (method == "set_workLoad_mode")
+            RequestedMode = JsonSerializer.SerializeToElement(parameters).GetProperty("mode").GetInt32();
+        if (!replies.TryGetValue(method, out var data))
             throw new InvalidOperationException($"测试未提供 {method} 的模拟响应。");
-        using JsonDocument document = JsonDocument.Parse(data);
-        return Task.FromResult(document.RootElement.Clone());
+        using JsonDocument document = JsonDocument.Parse(data.Count > 1 ? data.Dequeue() : data.Peek());
+        return document.RootElement.Clone();
     }
 }

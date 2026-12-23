@@ -9,6 +9,7 @@
     <EmbeddedResource Include="../../compatibility/runtimes.json" LogicalName="HyperFluent.runtimes.json" />
     <Compile Include="../../desktop/RuntimeProfile.cs" Link="RuntimeProfile.cs" />
     <Compile Include="../../desktop/XiaomiModes.cs" Link="XiaomiModes.cs" />
+    <Compile Include="../../desktop/XiaomiFnKInput.cs" Link="XiaomiFnKInput.cs" />
     <Compile Include="../../hardware/IHardwarePlugin.cs" Link="IHardwarePlugin.cs" />
   </ItemGroup>
 </Project>
